@@ -1,0 +1,24 @@
+{
+  "name": "siyuan-codeblock-lang-normalizer",
+  "author": "gagmeng",
+  "url": "https://github.com/gagmeng/siyuan-codeblock-lang-normalizer",
+  "version": "1.0.0",
+  "minAppVersion": "3.5.3",
+  "backends": ["all"],
+  "frontends": ["desktop", "browser-desktop"],
+  "displayName": {
+    "default": "Code Block Language Normalizer",
+    "zh-CN": "代码块语言统一"
+  },
+  "description": {
+    "default": "Set every code block of a notebook, a document (with its sub-documents) or a multi-selection to the selected language in one go.",
+    "zh-CN": "一键把笔记本、文档（含子文档）或多选文档中的所有代码块统一为所选语言。"
+  },
+  "readme": {
+    "default": "README.md",
+    "zh-CN": "README.zh-CN.md"
+  },
+  "icon": "icon.png",
+  "preview": "preview.png",
+  "keywords": ["code block", "language", "batch", "normalize", "代码块", "语言", "批量"]
+}

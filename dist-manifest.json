@@ -1,0 +1,118 @@
+{
+  "file": "package.zip",
+  "size": 989116,
+  "sha256": "596fe8cf2ba22c08ca50781adb8af29bc03c3308ad989a1535cbb3fccf6edb40",
+  "builtAt": "2026-12-31T00:53:52.032Z",
+  "entries": [
+    {
+      "name": "plugin.json",
+      "size": 891,
+      "sha256": "2d55e67e3a18f59a973b475e7f70744015afd35edd927e6923eee92c55b06089"
+    },
+    {
+      "name": "index.js",
+      "size": 234003,
+      "sha256": "8369655e3928c3176725082dfa54e16016f96d23b38306477a4f3fe31fb921e8"
+    },
+    {
+      "name": "index.css",
+      "size": 25304,
+      "sha256": "26873242084c8e5a5206672e8e58b876d35bab550fa05ba6a06ced7250746aa7"
+    },
+    {
+      "name": "i18n/zh-CN.json",
+      "size": 4592,
+      "sha256": "8f2a19924bf5515a729c0e770dec1ff3856945e87f09f2617e35754f8c726b8c"
+    },
+    {
+      "name": "i18n/en.json",
+      "size": 4833,
+      "sha256": "0bdeffe7071217d9b6ad5c4b8b540f2909866392d79eee316fdbc768b41eb82f"
+    },
+    {
+      "name": "icon.png",
+      "size": 4202,
+      "sha256": "6cb7f7ee3623e7df69241a4c779fced201a9501068a2bba1fae5ef47aa305c3a"
+    },
+    {
+      "name": "preview.png",
+      "size": 191619,
+      "sha256": "0e61238686a1c2af69a1697adee33b15907ad3e761bc3d38916a41732cc86bdb"
+    },
+    {
+      "name": "README.md",
+      "size": 10762,
+      "sha256": "2d4277fb55dac6599e47cc296fe1059d47844e7e72b919920cead8e670672f90"
+    },
+    {
+      "name": "README.zh-CN.md",
+      "size": 10223,
+      "sha256": "1da45c392124399ccdd6cff3ccff93bcac9d1a321d1ed48dbcda9a446942880a"
+    },
+    {
+      "name": "LICENSE",
+      "size": 1064,
+      "sha256": "15098daf33ed9fe97a00fe1739f4bd62cfd60fadd2343d8c154359f2e577c206"
+    },
+    {
+      "name": "docs/images/en-entry-doctree.png",
+      "size": 80940,
+      "sha256": "621a934f82457aa9cb58afefbc5f47a66394de6c4dcaef901ed0b241f8a84225"
+    },
+    {
+      "name": "docs/images/en-entry-topbar.png",
+      "size": 7900,
+      "sha256": "10c328935ac7a52fa06ee0c69d6caffcad7a451d17be2aa8c6efc27f1a5a8264"
+    },
+    {
+      "name": "docs/images/en-fixed-language.png",
+      "size": 97586,
+      "sha256": "d0d20ddb30896a7e71cf0b661e594b75bc6ec9fca51e13a26a57a6b44a753431"
+    },
+    {
+      "name": "docs/images/en-fixed-result.png",
+      "size": 39648,
+      "sha256": "20691753e3afc24221eaf28cd11f360213773141b28b889da1485d515a954b19"
+    },
+    {
+      "name": "docs/images/en-auto-detect.png",
+      "size": 98796,
+      "sha256": "3b62b26f5b0f9e7d6e93adb43eef2eb40f452910449a885f51cc7e9e9f24a665"
+    },
+    {
+      "name": "docs/images/en-auto-result.png",
+      "size": 63394,
+      "sha256": "8631e22953c1319230e1a136dfd8ee6fb70f8942dbf8ae19f0d526eece84de70"
+    },
+    {
+      "name": "docs/images/zh-entry-doctree.png",
+      "size": 78272,
+      "sha256": "d59d6adca4645e6b8c7818de0ce5c543c35e6579a443fa7f3244edee6daf9d4f"
+    },
+    {
+      "name": "docs/images/zh-entry-topbar.png",
+      "size": 6839,
+      "sha256": "b4310655eac89a28de2aa68370a6242ee7ecc2c2f0a2c5c7abc0a98bd23973a9"
+    },
+    {
+      "name": "docs/images/zh-fixed-language.png",
+      "size": 86625,
+      "sha256": "30f0ec99e8e4635e626b420c535fb0af9ad3dd941a68c41c9063dc2cc27a8817"
+    },
+    {
+      "name": "docs/images/zh-fixed-result.png",
+      "size": 31263,
+      "sha256": "6c76269930412a4481c316baeeb4a90f0fadbbbe079c39c3a3bbe76e375f675e"
+    },
+    {
+      "name": "docs/images/zh-auto-detect.png",
+      "size": 72631,
+      "sha256": "d027f7ac1ad9cbe86bdbfceea9692b675e12d265b58e0095f8c9e9192b6f18d5"
+    },
+    {
+      "name": "docs/images/zh-auto-result.png",
+      "size": 49694,
+      "sha256": "eb46a2091f9ffdd10b8e70271b8806e14e4982de86621feb64ea73f1cfca0962"
+    }
+  ]
+}

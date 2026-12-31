@@ -1,0 +1,20 @@
+{
+  "name": "siyuan-codeblock-lang-normalizer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SiYuan plugin: set every code block of a notebook, a document (optionally with its sub-documents) or a multi-selection to the selected language through kernel APIs.",
+  "license": "MIT",
+  "author": "gagmeng",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/gagmeng/siyuan-codeblock-lang-normalizer.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "pack": "node scripts/build.mjs && node scripts/build-zip.mjs"
+  }
+}
