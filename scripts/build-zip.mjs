@@ -5,6 +5,8 @@
 //   - images referenced by README.md / README.zh-CN.md are packaged under the same
 //     relative path (docs/images/…), so the marketplace and GitHub resolve them
 //   - required: plugin.json, index.js, README.md (+ i18n, icon, preview, css)
+//   - requirement.md ships too, so the README links to it also resolve inside
+//     the installed package
 //   - icon.png <= 64 KiB, preview.png <= 512 KiB, other images <= 256 KiB each
 //     and 2 MiB in total; image magic is verified against the extension
 //   - deterministic: fixed timestamps, stable order, deflate level 9
@@ -26,6 +28,7 @@ const BASE_FILES = [
     "preview.png",
     "README.md",
     "README.zh-CN.md",
+    "requirement.md",
     "LICENSE"
 ];
 const README_FILES = ["README.md", "README.zh-CN.md"];

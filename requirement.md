@@ -304,13 +304,13 @@ loading ──► ready ──► running ──► done
 | 6 笔记本级深度调优（第 8 轮） | 2026-12-31 | 针对「嵌入式开发」笔记本 2687 块：未识别 76 → 12；全库 11235 块：未识别 2203 → 2091。修复失效规则、扩展 `looksLikeListing`、新增 INI/Ruby/Lua/shell/makefile 规则与 C/C++ 证据；全库 diff 共 124 处翻转：112 处 und→已识别、0 丢失、12 处类型纠正（c→plaintext 5、javascript→ruby 4、c→ruby 1、swift→plaintext 1、rust→plaintext 1）。测试 111 个。 |
 | 7 发布 v1.0.0 | 2026-12-31 | 版本 0.1.0 → 1.0.0；重新构建打包；初始提交 `f1f415d` 推送 `main`；tag `v1.0.0` + Release（附 `package.zip`）；向 `siyuan-note/bazaar` 提交上架 PR **#2791**（新增 `plugins.txt` 一行），自动检查通过（`plugin, ci-passed`），等待维护者人工合并。 |
 | 8 需求文档 | 2026-12-31 | 撰写 `requirement.md`（本文件）；README 中英两版增加指向它的链接。 |
-| 9 T1 自定义语言映射（v1.1.0） | 2026-12-31 | 新增第三种模式「语言映射」：`core.js` 9 个映射纯函数（校验/查表/汇总/格式化）+ `engine.applyLanguage` 的 `mapped` 分支（`hooks.mode === "mapped"`、映射函数、`summary.mode`、`onProgress.mode`）+ 对话框第三个分段按钮/面板/实时校验/命中预览/防抖保存 + `plugin.js` 的 `loadData`/`saveData("langMapping")` 持久化 + 2 个 SVG 图标（`iconCbnMap`、`iconCbnPlus`）+ 23 个 i18n 键（84 → 107）+ CSS；测试 111 → 129；在临时工作空间（6811）浏览器桌面端端到端验证：校验错误、命中预览、运行（asm→armasm、mermaid 渲染节点→plaintext、c→cpp 共 4 块；反向 plaintext→mermaid、cpp→c++ 共 3 块）、刷新后规则自动载入、切换模式/关闭对话框时保存、无命中禁用。解决 T1 与 T11（仓库简介 "customizable language mapping" 自此属实）。版本 1.0.0 → 1.1.0，构建打包并提交推送 `main`；**未发新 Release、未改集市 PR**（未获授权）。 |
+| 9 T1 自定义语言映射（v1.1.0） | 2026-12-31 | 新增第三种模式「语言映射」：`core.js` 9 个映射纯函数（校验/查表/汇总/格式化）+ `engine.applyLanguage` 的 `mapped` 分支（`hooks.mode === "mapped"`、映射函数、`summary.mode`、`onProgress.mode`）+ 对话框第三个分段按钮/面板/实时校验/命中预览/防抖保存 + `plugin.js` 的 `loadData`/`saveData("langMapping")` 持久化 + 2 个 SVG 图标（`iconCbnMap`、`iconCbnPlus`）+ 23 个 i18n 键（84 → 107）+ CSS；测试 111 → 129；在临时工作空间（6811）浏览器桌面端端到端验证：校验错误、命中预览、运行（asm→armasm、mermaid 渲染节点→plaintext、c→cpp 共 4 块；反向 plaintext→mermaid、cpp→c++ 共 3 块）、刷新后规则自动载入、切换模式/关闭对话框时保存、无命中禁用。解决 T1 与 T11（仓库简介 "customizable language mapping" 自此属实）。版本 1.0.0 → 1.1.0，构建打包并提交推送 `main`（`3fbaae0`）；另一次提交把 `requirement.md` 加入 `BASE_FILES` 随 `package.zip` 发布，使 README 链接在已安装插件目录内也可打开；**未发新 Release、未改集市 PR**（未获授权）。 |
 
 ### 5.1 关键数字（v1.1.0）
 - 源码：`src/*.js` 共 8 个业务文件 5,363 行（未含生成物 `src/i18n-fallback.js`）；`index.css` 1,378 行；`scripts/*.mjs` 595 行；测试 4 个文件 129 个用例（core 33、detect 26、engine 34、targets 36）。
 - i18n：zh-CN 107 键 / en 107 键（键集一致；v1.0.0 为 84 键，新增 23 个映射相关键）。
 - 图标：20 个 SVG 图标（24×24，stroke=currentColor；v1.0.0 为 18 个，新增 `iconCbnMap`、`iconCbnPlus`）。
-- 构建产物：`index.js` 262,710 B（sha256 `0ad2420f434501a9e9c1c05be8ee998a44db98e576dd748c7c7de3e6722806b0`）；`package.zip` 999,189 B（sha256 `e2caa115632db28c026be3358b36f639ac775b81a79b5f5237a3f909f6ba1ed1`，22 个条目）。
+- 构建产物：`index.js` 262,710 B（sha256 `0ad2420f434501a9e9c1c05be8ee998a44db98e576dd748c7c7de3e6722806b0`）；`package.zip` 1,025,302 B（sha256 `8ed6d7c8f76b3e250b5543738953ec4914590cfcc5088ec92a968a89f1a6f5ce`，23 个条目，含 `requirement.md`）。
 - 识别效果（离线评估，真实 hljs；v1.0.0 后未再调参）：全库 11,235 块未识别 2,091（18.6%）；「嵌入式开发」笔记本 2,687 块未识别 12（0.45%）。
 
 ### 5.2 关键数字（v1.0.0，历史）
@@ -349,7 +349,7 @@ loading ──► ready ──► running ──► done
 ### 7.1 环境与命令
 - Node ≥ 20（当前 v24.18.0）；**Node 24 在 Windows 上必须用 glob**：`node --test tests/*.test.mjs`（`node --test tests/` 会被当成文件报错）。`npm test` 已配置为 glob。
 - `npm run build` / `node scripts/build.mjs`：校验 i18n 键一致 → 生成 `src/i18n-fallback.js` → 将 `MODULES`（core, detect, engine, targets, icons, dialog-html, dialog, i18n-fallback）与 `plugin.js` 内联打包为根 `index.js`（自制 `__cbnDefine/__cbnRequire` 模块注册表，`require("siyuan")` 透传给宿主）→ `node --check` 校验每个源文件与 `index.js`。
-- `npm run pack` = build + `node scripts/build-zip.mjs`：零依赖生成 `package.zip`（确定性时间戳 2026-01-01 00:00、deflate 9、固定顺序、无目录条目、正斜杠）。基础文件：`plugin.json, index.js, index.css, i18n/zh-CN.json, i18n/en.json, icon.png, preview.png, README.md, README.zh-CN.md, LICENSE` 以及两份 README 中引用的 `docs/images/*.png`；校验 icon ≤ 64 KiB、preview ≤ 512 KiB、其他图 ≤ 256 KiB/张且 ≤ 2 MiB 总计、魔数与扩展名一致；写出 `dist-manifest.json`（file/size/sha256/builtAt/entries）。
+- `npm run pack` = build + `node scripts/build-zip.mjs`：零依赖生成 `package.zip`（确定性时间戳 2026-01-01 00:00、deflate 9、固定顺序、无目录条目、正斜杠）。基础文件：`plugin.json, index.js, index.css, i18n/zh-CN.json, i18n/en.json, icon.png, preview.png, README.md, README.zh-CN.md, requirement.md, LICENSE` 以及两份 README 中引用的 `docs/images/*.png`（`requirement.md` 随包发布，使已安装插件目录里 README 指向它的链接也能打开）；校验 icon ≤ 64 KiB、preview ≤ 512 KiB、其他图 ≤ 256 KiB/张且 ≤ 2 MiB 总计、魔数与扩展名一致；写出 `dist-manifest.json`（file/size/sha256/builtAt/entries）。
 - `node scripts/make-icons.mjs`：生成 `icon.png`。
 - 新增 `src/*.js` 模块时必须同时加入 `scripts/build.mjs` 的 `MODULES`。
 

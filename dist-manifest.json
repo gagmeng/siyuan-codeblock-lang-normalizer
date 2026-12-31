@@ -1,8 +1,8 @@
 {
   "file": "package.zip",
-  "size": 999189,
-  "sha256": "e2caa115632db28c026be3358b36f639ac775b81a79b5f5237a3f909f6ba1ed1",
-  "builtAt": "2026-12-31T02:34:29.453Z",
+  "size": 1025302,
+  "sha256": "8ed6d7c8f76b3e250b5543738953ec4914590cfcc5088ec92a968a89f1a6f5ce",
+  "builtAt": "2026-12-31T02:35:45.629Z",
   "entries": [
     {
       "name": "plugin.json",
@@ -48,6 +48,11 @@
       "name": "README.zh-CN.md",
       "size": 14172,
       "sha256": "05de7fffc51deda3aa79bf0e52f12d298993087481f381005e1562aba6ca6873"
+    },
+    {
+      "name": "requirement.md",
+      "size": 58753,
+      "sha256": "d3a25f386224b9c85e8fd282e9c673d205e3bfef7afc04bfd98f0c5f1fb7e7fd"
     },
     {
       "name": "LICENSE",
