@@ -304,13 +304,15 @@ loading ──► ready ──► running ──► done
 | 6 笔记本级深度调优（第 8 轮） | 2026-12-31 | 针对「嵌入式开发」笔记本 2687 块：未识别 76 → 12；全库 11235 块：未识别 2203 → 2091。修复失效规则、扩展 `looksLikeListing`、新增 INI/Ruby/Lua/shell/makefile 规则与 C/C++ 证据；全库 diff 共 124 处翻转：112 处 und→已识别、0 丢失、12 处类型纠正（c→plaintext 5、javascript→ruby 4、c→ruby 1、swift→plaintext 1、rust→plaintext 1）。测试 111 个。 |
 | 7 发布 v1.0.0 | 2026-12-31 | 版本 0.1.0 → 1.0.0；重新构建打包；初始提交 `f1f415d` 推送 `main`；tag `v1.0.0` + Release（附 `package.zip`）；向 `siyuan-note/bazaar` 提交上架 PR **#2791**（新增 `plugins.txt` 一行），自动检查通过（`plugin, ci-passed`），等待维护者人工合并。 |
 | 8 需求文档 | 2026-12-31 | 撰写 `requirement.md`（本文件）；README 中英两版增加指向它的链接。 |
+| 8b 语言映射截图 | 2026-12-31 | 在临时工作空间（6811，3.9.1 + 浏览器桌面端，1600×900 视口）用 v1.1.0 实测界面补拍语言映射模式截图：`docs/images/{zh,en}-map-ready.png`（就绪面板：4 条规则 + 命中预览 + 「已保存」）与 `{zh,en}-map-result.png`（结果页：已修改 4 / 未命中映射 7 / 失败 0 + 语言分布）；裁剪为 618px 宽、256 色量化后放进 README 第 4 节（中英两版）。截图时浏览器扩展的悬浮按钮曾遮住 textarea 右下角，截图前用 `display:none` 隐藏；截完已把 fixture 的文档语言全部恢复（含把 `ljubgz2` 恢复为 mermaid 渲染节点）、删除测试留下的 `langMapping`、把测试工作空间界面语言改回 zh-CN，并停止 6811 测试内核。 |
 | 9 T1 自定义语言映射（v1.1.0） | 2026-12-31 | 新增第三种模式「语言映射」：`core.js` 9 个映射纯函数（校验/查表/汇总/格式化）+ `engine.applyLanguage` 的 `mapped` 分支（`hooks.mode === "mapped"`、映射函数、`summary.mode`、`onProgress.mode`）+ 对话框第三个分段按钮/面板/实时校验/命中预览/防抖保存 + `plugin.js` 的 `loadData`/`saveData("langMapping")` 持久化 + 2 个 SVG 图标（`iconCbnMap`、`iconCbnPlus`）+ 23 个 i18n 键（84 → 107）+ CSS；测试 111 → 129；在临时工作空间（6811）浏览器桌面端端到端验证：校验错误、命中预览、运行（asm→armasm、mermaid 渲染节点→plaintext、c→cpp 共 4 块；反向 plaintext→mermaid、cpp→c++ 共 3 块）、刷新后规则自动载入、切换模式/关闭对话框时保存、无命中禁用。解决 T1 与 T11（仓库简介 "customizable language mapping" 自此属实）。版本 1.0.0 → 1.1.0，构建打包并提交推送 `main`（`3fbaae0`）；另一次提交把 `requirement.md` 加入 `BASE_FILES` 随 `package.zip` 发布，使 README 链接在已安装插件目录内也可打开；**未发新 Release、未改集市 PR**（未获授权）。 |
 
 ### 5.1 关键数字（v1.1.0）
 - 源码：`src/*.js` 共 8 个业务文件 5,363 行（未含生成物 `src/i18n-fallback.js`）；`index.css` 1,378 行；`scripts/*.mjs` 595 行；测试 4 个文件 129 个用例（core 33、detect 26、engine 34、targets 36）。
 - i18n：zh-CN 107 键 / en 107 键（键集一致；v1.0.0 为 84 键，新增 23 个映射相关键）。
 - 图标：20 个 SVG 图标（24×24，stroke=currentColor；v1.0.0 为 18 个，新增 `iconCbnMap`、`iconCbnPlus`）。
-- 构建产物：`index.js` 262,710 B（sha256 `0ad2420f434501a9e9c1c05be8ee998a44db98e576dd748c7c7de3e6722806b0`）；`package.zip` 1,025,302 B（sha256 `8ed6d7c8f76b3e250b5543738953ec4914590cfcc5088ec92a968a89f1a6f5ce`，23 个条目，含 `requirement.md`）。
+- 构建产物：`index.js` 262,710 B（sha256 `0ad2420f434501a9e9c1c05be8ee998a44db98e576dd748c7c7de3e6722806b0`）；`package.zip` 1,298,639 B（sha256 `600af21a3f715dfce91128dc3aa9aea79c709a15007d25565a2577d54964ce12`，27 个条目：23 个基础/文档条目 + 16 张 README 图片 986,051 B；含 `requirement.md` 与 4 张 `docs/images/{zh,en}-map-{ready,result}.png`）。
+- 截图：`docs/images/{zh,en}-{entry-doctree,entry-topbar,fixed-language,fixed-result,auto-detect,auto-result,map-ready,map-result}.png` 共 16 张（618px 宽对话框裁切、256 色量化；`docs/images` 合计 986,051 B）。
 - 识别效果（离线评估，真实 hljs；v1.0.0 后未再调参）：全库 11,235 块未识别 2,091（18.6%）；「嵌入式开发」笔记本 2,687 块未识别 12（0.45%）。
 
 ### 5.2 关键数字（v1.0.0，历史）
@@ -338,7 +340,7 @@ loading ──► ready ──► running ──► done
 | T9 | 集市状态 | PR #2791 等待维护者人工合并（首次上架不会自动合并，`add-owner-not-listed`）；合并后 Stage 重启索引，集市数分钟内更新 | 关注 PR 状态；不要关闭 PR 或重推 head（会改变 head SHA）。合并后在思源集市验证搜索「代码块语言统一」并本地安装测试 |
 | T10 | 发布流程 | 后续版本更新无需再提 PR，只需递增 `plugin.json` 版本 + 新 Release 附件 `package.zip` | 每次更新同步 `plugin.json`/`package.json` 版本（测试夹具里的版本号不要动），运行 `npm run pack`，提交推送，用 Release API 附带 `package.zip` |
 | T11 | ✅ 已解决（v1.1.0） | 仓库简介里的 "customizable language mapping" 与现状不符 | T1 实现后仓库描述（"...支持批量修改与自定义语言映射 / supporting batch updates and customizable language mapping"）已属实，无需修改 GitHub 仓库 description |
-| T12 | 文档 | `docs/images` 截图基于测试工作空间示例文档（均为指定语言 / 自动识别模式，尚无语言映射模式截图）；README 无「自动识别原理」章节 | 如需对外宣传识别策略，可把 §4.7 精简后补进 README；可在测试工作空间补拍语言映射模式截图 |
+| T12 | 文档（部分完成） | `docs/images` 截图基于测试工作空间示例文档，已补齐语言映射模式截图（`{zh,en}-map-ready.png`、`{zh,en}-map-result.png`）；README 仍无「自动识别原理」章节 | 如需对外宣传识别策略，可把 §4.7 精简后补进 README |
 | T13 | 功能增强（语言映射） | 语言映射只支持精确的 `源语言 = 目标语言`；没有逐块预览（只按语言汇总命中数）、不支持链式规则、没有规则导入/导出、没有内置常见规则模板（如 `js → javascript`） | 视需要增加：结果页重试沿用草稿（已支持）；规则模板按钮；文本导入导出；链式规则需先定义语义 |
 | T14 | 发布 | v1.1.0 已提交推送 `main` 并重建 `package.zip`，但**未**创建 GitHub Release / 未更新集市（集市以 Latest Release 为准） | 需要发布时：按 §7.3 步骤 4 创建 `v1.1.0` Release 并上传 `package.zip`（无需再提 bazaar PR）；若 v1.0.0 Release 尚未被集市合并，合并后集市会在下次更新时读取 Latest Release |
 

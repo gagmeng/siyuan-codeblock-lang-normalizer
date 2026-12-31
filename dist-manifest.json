@@ -1,8 +1,8 @@
 {
   "file": "package.zip",
-  "size": 1025302,
-  "sha256": "8ed6d7c8f76b3e250b5543738953ec4914590cfcc5088ec92a968a89f1a6f5ce",
-  "builtAt": "2026-12-31T02:35:45.629Z",
+  "size": 1299136,
+  "sha256": "2d066fe1232c5ed2c20fa1647e88f1de678efc806240e5071045eb01ec1fd990",
+  "builtAt": "2026-12-31T02:47:54.114Z",
   "entries": [
     {
       "name": "plugin.json",
@@ -41,18 +41,18 @@
     },
     {
       "name": "README.md",
-      "size": 14922,
-      "sha256": "fecd9626fa37dddf87c5f7ad362f106bb774a85d6519e5c07698322ba84c1747"
+      "size": 15324,
+      "sha256": "3239d919cb446b84700f3f86750e587b5103bd24013d157ce0126a253902d609"
     },
     {
       "name": "README.zh-CN.md",
-      "size": 14172,
-      "sha256": "05de7fffc51deda3aa79bf0e52f12d298993087481f381005e1562aba6ca6873"
+      "size": 14607,
+      "sha256": "a0b93c220716494247f6b85f44bb4b0864b90b178205363eb2ecc5b55648d09a"
     },
     {
       "name": "requirement.md",
-      "size": 58753,
-      "sha256": "d3a25f386224b9c85e8fd282e9c673d205e3bfef7afc04bfd98f0c5f1fb7e7fd"
+      "size": 60172,
+      "sha256": "8774ab067020afe60c110e10e5cbb3b5f08aa7586db8a0966b5348d0db9bbc6c"
     },
     {
       "name": "LICENSE",
@@ -90,6 +90,16 @@
       "sha256": "8631e22953c1319230e1a136dfd8ee6fb70f8942dbf8ae19f0d526eece84de70"
     },
     {
+      "name": "docs/images/en-map-ready.png",
+      "size": 97196,
+      "sha256": "460580f19853bbb0d10a7a0f308821a3837b84244e7f6f9a355f0d4c3d7f83b6"
+    },
+    {
+      "name": "docs/images/en-map-result.png",
+      "size": 47064,
+      "sha256": "564529543e745bc57626ae35e7081875c4f81c2031b04852ccfee64ae5432164"
+    },
+    {
       "name": "docs/images/zh-entry-doctree.png",
       "size": 78272,
       "sha256": "d59d6adca4645e6b8c7818de0ce5c543c35e6579a443fa7f3244edee6daf9d4f"
@@ -118,6 +128,16 @@
       "name": "docs/images/zh-auto-result.png",
       "size": 49694,
       "sha256": "eb46a2091f9ffdd10b8e70271b8806e14e4982de86621feb64ea73f1cfca0962"
+    },
+    {
+      "name": "docs/images/zh-map-ready.png",
+      "size": 88286,
+      "sha256": "eb0a7ec5d4d58a7a542bf4fd61211786e9af8ec3a4fe214183422c7330f3a8b4"
+    },
+    {
+      "name": "docs/images/zh-map-result.png",
+      "size": 39917,
+      "sha256": "4127bfd2b60873b6d0600544d60f5253a506fa314afbcad885ea62585451df8a"
     }
   ]
 }

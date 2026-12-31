@@ -67,11 +67,18 @@ When notes still carry legacy or non-standard language names and you want to rew
 5. Rules are stored in the plugin data (saved 1.5 s after a valid change, and also on blur, switching mode, starting a run and closing the dialog), reloaded on the next dialog or restart, and shown as “Saved” / “Unsaved changes”.
 6. Click **Apply map**: matching blocks are rewritten to their target language, all other blocks stay untouched and are counted as **Not in map** (a matching block that already uses the target is counted there too). The result page shows **Updated / Not in map / Failed** and the languages applied.
 
+  ![Language map mode: rules and hit preview](docs/images/en-map-ready.png)
+
+  The four rules above match 4 code blocks (`go → golang` has no hit and is greyed out) and are already saved; after clicking **Apply map**:
+
+  ![Language map mode: finished](docs/images/en-map-result.png)
+
+  This run updated 4 code blocks (`cpp` 2, `armasm` 1, `plaintext` 1) and left the other 7 untouched as not in map.
+
 ### 5. Notes
 
 - Language map mode looks up the block's current language in the map (case-insensitive): matching blocks are rewritten (render languages and plain code blocks convert both ways), all others stay as they are; a block whose DOM cannot be parsed is reported as failed and never written.
 - If saving the map fails, the panel says “Could not save the map; changes apply to this dialog only”, and the run still uses the draft rules.
-
 - Auto-detect relies on the host highlight.js component (available on desktop and browser-desktop); without it the **Auto-detect** switch is disabled with an explanation.
 - Read-only workspaces are detected and writes are blocked; a closed notebook is reported and must be opened first.
 - The dialog does not close while a run is in progress; wait for it to finish.
