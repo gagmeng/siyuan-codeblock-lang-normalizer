@@ -291,14 +291,20 @@
     }
 
     /**
-     * Set code block languages. Two modes:
+     * Set code block languages. Three modes:
      *   - fixed:  `lang` is a language string; every block becomes `lang`.
      *   - auto:   `lang` is a function `(dom, row) → language`, called after the
      *             DOM is read; each block gets its own language, and blocks the
      *             function maps to "" are left untouched and counted as
      *             "undetermined".
+     *   - mapped: `hooks.mode === "mapped"` with a function
+     *             `(dom, row) → language | null`; `null` (or "") means "no
+     *             mapping rule applies": the block is left untouched and
+     *             counted as "skipped". A DOM that cannot be parsed is a
+     *             "parse" failure, and a mapped language equal to the current
+     *             one is an ordinary skip (changeCodeBlockLanguage decides).
      * `blocks`: rows from the blocks table ({id, root_id, ...}), order preserved.
-     * `hooks`: {isAlive(): boolean, onProgress({stage,total,processed,updated,skipped,failed,undetermined}), batchSize}
+     * `hooks`: {isAlive(): boolean, mode?: "mapped"|"auto"|"fixed", onProgress({stage,mode,total,processed,updated,skipped,failed,undetermined}), batchSize}
      * Resolves to a summary:
      *   {mode, lang, total, updated, skipped, undetermined, failed, pending,
      *    updatedByLanguage: [{lang,count}], failures, failuresTotal, failedIds,
@@ -311,9 +317,14 @@
         var alive = function () {
             return typeof hooks.isAlive !== "function" || !!hooks.isAlive();
         };
-        var auto = typeof lang === "function";
-        var fixedLang = auto ? "" : lang;
-        if (!auto && !core.isValidLanguage(fixedLang)) {
+        var fn = typeof lang === "function";
+        var mapped = fn && hooks.mode === "mapped";
+        var auto = fn && !mapped;
+        var fixedLang = fn ? "" : lang;
+        if (hooks.mode === "mapped" && !fn) {
+            return Promise.resolve(null);
+        }
+        if (!fn && !core.isValidLanguage(fixedLang)) {
             return Promise.resolve(null);
         }
 
@@ -331,8 +342,8 @@
         });
 
         var summary = {
-            mode: auto ? "auto" : "fixed",
-            lang: auto ? "" : fixedLang,
+            mode: mapped ? "mapped" : (auto ? "auto" : "fixed"),
+            lang: fn ? "" : fixedLang,
             total: entries.length,
             updated: 0,
             skipped: 0,
@@ -368,6 +379,7 @@
                 try {
                     hooks.onProgress({
                         stage: stage,
+                        mode: summary.mode,
                         total: summary.total,
                         processed: processed(),
                         updated: summary.updated,
@@ -426,7 +438,30 @@
                     }
                     var dom = fetched.doms[entry.id];
                     var target = fixedLang;
-                    if (auto) {
+                    if (mapped) {
+                        // A DOM we cannot parse is a failure; a well-formed
+                        // block no rule applies to is simply left alone.
+                        var parsedDom = core.parseCodeBlockDOM(dom);
+                        if (!parsedDom.ok) {
+                            markFailure(entry, "", "parse");
+                            continue;
+                        }
+                        try {
+                            target = lang(dom, entry.row, parsedDom.lang);
+                        } catch (e) {
+                            target = null;
+                        }
+                        if (target === null || target === undefined || target === "") {
+                            summary.skipped++;
+                            settled[entry.id] = true;
+                            continue;
+                        }
+                        if (typeof target !== "string" || !core.isValidLanguage(target)) {
+                            // a broken mapping never produces a bogus write
+                            markFailure(entry, "", "parse");
+                            continue;
+                        }
+                    } else if (auto) {
                         // A DOM we cannot parse is a failure; only a well-formed
                         // block the detector leaves alone is "undetermined".
                         if (!core.parseCodeBlockDOM(dom).ok) {

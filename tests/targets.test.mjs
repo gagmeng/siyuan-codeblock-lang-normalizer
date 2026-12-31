@@ -521,3 +521,161 @@ test("resultHtml auto mode: four metrics, undetermined note and language distrib
     assert.equal(fixed.includes("已修改的语言分布"), false);
     assert.equal(fixed.includes("未识别"), false);
 });
+
+/* ---------------- language map mode templates ---------------- */
+
+const MAP_DICT = Object.assign({}, AUTO_DICT, {
+    modeMapped: "语言映射", mapTitle: "按映射表改写语言", mapText: "说明文字", mapPlaceholder: "每行一条",
+    mapSummary: "${hits} 个代码块命中映射（共 ${count} 条规则）", mapSummaryNone: "${count} 条规则，当前范围内没有代码块命中映射", mapRuleCount: "${count} 条规则", mapNoRules: "还没有规则",
+    mapEmptyHint: "还没有映射规则。", mapUnsaved: "有未保存的修改", mapSaved: "已保存", mapSaveFailed: "保存失败",
+    mapErrFormat: "第 ${line} 行格式不正确。", mapErrInvalidFrom: "第 ${line} 行源不合法。", mapErrInvalidTo: "第 ${line} 行目标不合法。",
+    mapErrSelf: "第 ${line} 行相同。", mapErrDuplicate: "第 ${line} 行源“${key}”重复。", startMapped: "按映射修改",
+    mapNeedRules: "请先填写映射规则", mapNoMatch: "没有命中映射。", resultSkippedMap: "未命中映射", mapNothingToChange: "都已命中。",
+    resultTitle: "处理完成", resultPartial: "部分完成", resultUpdated: "已修改", resultFailedCount: "失败",
+    resultElapsed: "耗时 ${seconds} 秒", resultPending: "另有 ${count} 个未处理", failureListTitle: "失败列表",
+    failureItem: "${doc} · 第 ${index} 个代码块", failureUnknownDoc: "未知文档", failRead: "无法读取", failParse: "无法解析",
+    failMissing: "已不存在", failUpdate: "写入失败", failUpdateDetail: "写入失败：${msg}", failuresMore: "仅列出前 ${shown} 条",
+    errorNetwork: "无法连接到内核", autoDistTitle: "已修改的语言分布"
+});
+
+test("modeSwitchHtml: three tabs, mapped active state and aria-selected", () => {
+    const T = tt(MAP_DICT);
+    const fixed = html.modeSwitchHtml("fixed", true, T);
+    assert.ok(fixed.includes("cbn-mode--3"));
+    assert.equal((fixed.match(/data-mode="/g) || []).length, 3);
+    assert.ok(/data-mode="fixed"[^>]*aria-selected="true"/.test(fixed));
+    assert.ok(/data-mode="mapped"[^>]*aria-selected="false"/.test(fixed));
+    assert.ok(/data-mode="auto"[^>]*aria-selected="false"/.test(fixed));
+    const mapped = html.modeSwitchHtml("mapped", true, T);
+    assert.ok(/data-mode="mapped"[^>]*cbn-mode__btn--active/.test(mapped) || /cbn-mode__btn--active[^>]*data-mode="mapped"/.test(mapped));
+    assert.ok(/data-mode="mapped"[^>]*aria-selected="true"/.test(mapped));
+    assert.ok(/data-mode="fixed"[^>]*aria-selected="false"/.test(mapped));
+    // mapped stays usable without the highlight.js component
+    const noHljs = html.modeSwitchHtml("mapped", false, T);
+    assert.ok(/data-mode="auto"[^>]*disabled/.test(noHljs));
+    assert.equal(/data-mode="mapped"[^>]*disabled/.test(noHljs), false);
+    assert.ok(noHljs.includes("语言映射"));
+});
+
+test("mapPanelHtml: textarea value escaped, textarea is not disabled in ready state", () => {
+    const T = tt(MAP_DICT);
+    const out = html.mapPanelHtml({draft: "js = javascript\nc++ = cpp", rules: [], hits: 0}, T);
+    assert.ok(out.includes("<textarea"));
+    assert.ok(out.includes("data-role=\"mapinput\""));
+    assert.ok(out.includes(">js = javascript\nc++ = cpp</textarea>"));
+    assert.ok(out.includes("data-role=\"mapdyn\""));
+    assert.ok(out.includes("placeholder=\"每行一条\""));
+    assert.ok(out.includes("aria-label=\"按映射表改写语言\""));
+    const xss = html.mapPanelHtml({draft: "<script>\"&", rules: [], hits: 0}, T);
+    assert.ok(xss.includes("&lt;script&gt;&quot;&amp;</textarea>"));
+    assert.equal(xss.includes("<script>"), false);
+});
+
+test("mapDynHtml: empty hint, saved state, unsaved state, error, save failure", () => {
+    const T = tt(MAP_DICT);
+    const empty = html.mapDynHtml({rules: [], hits: 0}, T);
+    assert.ok(empty.includes("还没有映射规则。"));
+    assert.ok(empty.includes("data-role=\"mapsummary\"") || empty.includes("cbn-map__empty"));
+    assert.equal(empty.includes("data-role=\"maprules\""), false);
+
+    const saved = html.mapDynHtml({rules: [{from: "js", to: "javascript", count: 3}, {from: "shell", to: "bash", count: 0}], hits: 3}, T);
+    assert.ok(saved.includes("已保存"));
+    assert.ok(saved.includes("3 个代码块命中映射（共 2 条规则）"));
+    assert.ok(saved.includes("data-role=\"maprules\""));
+    assert.ok(saved.includes(">js<") && saved.includes(">javascript<"));
+    assert.ok(saved.includes("cbn-chip--none"), "a rule with no hit is dimmed");
+    assert.equal(saved.includes("data-role=\"mapdirty\""), false);
+
+    // an unsaved but valid draft still previews its rules and hit counts
+    const dirty = html.mapDynHtml({rules: [{from: "js", to: "javascript", count: 2}], hits: 2, savedDirty: true}, T);
+    assert.ok(dirty.includes("有未保存的修改"));
+    assert.ok(dirty.includes("data-role=\"mapdirty\""));
+    assert.ok(dirty.includes("data-role=\"maprules\""));
+    assert.ok(dirty.includes("2 个代码块命中映射（共 1 条规则）"));
+    assert.equal(dirty.includes("已保存"), false);
+
+    // a saved map that matches nothing in scope gets its own wording
+    const noMatch = html.mapDynHtml({rules: [{from: "go", to: "golang", count: 0}], hits: 0}, T);
+    assert.ok(noMatch.includes("1 条规则，当前范围内没有代码块命中映射"));
+    assert.equal(noMatch.includes("已保存"), true);
+
+    const failed = html.mapDynHtml({rules: [], hits: 0, savedFailed: true}, T);
+    assert.ok(failed.includes("保存失败"));
+
+    const err = html.mapDynHtml({rules: [{from: "js", to: "x", count: 9}], hits: 9, errorText: "第 2 行格式不正确。"}, T);
+    assert.ok(err.includes("data-role=\"maperr\""));
+    assert.ok(err.includes("第 2 行格式不正确。"));
+    assert.equal(err.includes("data-role=\"maprules\""), false, "no rule chips while the draft is invalid");
+    assert.equal(err.includes("已保存"), false);
+});
+
+test("mapSelectionHtml: rule count or no-rules wording", () => {
+    const T = tt(MAP_DICT);
+    const none = html.mapSelectionHtml(T, 0);
+    assert.ok(none.includes("还没有规则"));
+    assert.ok(none.includes("iconCbnMap"));
+    const some = html.mapSelectionHtml(T, 3);
+    assert.ok(some.includes("3 条规则"));
+});
+
+test("bodyHtml ready mapped: map panel visible, picker/auto panels hidden, stats not clickable", () => {
+    const T = tt(MAP_DICT);
+    const stats = [{lang: "js", count: 2}, {lang: "python", count: 1}];
+    const out = html.bodyHtml("ready", {
+        total: 3, stats, selected: "python", mode: "mapped", autoAvailable: true, pickerHtml: "<i>p</i>",
+        ruleCount: 1, mapModel: {draft: "js = javascript", rules: [{from: "js", to: "javascript", count: 2}], hits: 2}
+    }, T);
+    assert.ok(/class="cbn-fixed-panel" data-role="fixedpanel" hidden>/.test(out));
+    assert.ok(/class="cbn-auto-panel" data-role="autopanel" hidden>/.test(out));
+    assert.ok(/class="cbn-map-panel" data-role="mappanel">/.test(out));
+    assert.ok(out.includes("js = javascript</textarea>"));
+    assert.ok(out.includes("2 个代码块命中映射（共 1 条规则）"));
+    assert.equal(out.includes("data-lang-pick"), false, "stat chips are read-only in mapped mode");
+    assert.equal(out.includes("cbn-chip--active"), false, "the fixed-mode selection is not shown as active");
+    assert.ok(/class="cbn-selection"[^>]*>.*1 条规则/.test(out));
+});
+
+test("bodyHtml ready fixed/auto keep the map panel hidden", () => {
+    const T = tt(MAP_DICT);
+    const fixed = html.bodyHtml("ready", {total: 1, stats: [], selected: "", mode: "fixed", autoAvailable: true, pickerHtml: "", mapModel: {rules: []}}, T);
+    assert.ok(/class="cbn-map-panel" data-role="mappanel" hidden>/.test(fixed));
+    assert.ok(/class="cbn-fixed-panel" data-role="fixedpanel">/.test(fixed));
+    const auto = html.bodyHtml("ready", {total: 1, stats: [], selected: "", mode: "auto", autoAvailable: true, pickerHtml: "", mapModel: {rules: []}}, T);
+    assert.ok(/class="cbn-map-panel" data-role="mappanel" hidden>/.test(auto));
+    assert.ok(/class="cbn-auto-panel" data-role="autopanel">/.test(auto));
+});
+
+test("resultHtml mapped mode: three metrics, skipped wording, distribution, no undetermined", () => {
+    const T = tt(MAP_DICT);
+    const titleOf = (id) => (id === "r1" ? "Root doc" : "未知文档");
+    const mixed = html.resultHtml({
+        mode: "mapped", lang: "", total: 5, updated: 2, skipped: 3, undetermined: 0, failed: 0, pending: 0,
+        updatedByLanguage: [{lang: "javascript", count: 1}, {lang: "bash", count: 1}], failures: [], failuresTotal: 0
+    }, titleOf, 250, T);
+    assert.ok(mixed.includes("处理完成"));
+    assert.ok(mixed.includes("result") || mixed.includes("cbn-result--success"));
+    assert.ok(mixed.includes("cbn-metrics\""));
+    assert.equal(mixed.includes("cbn-metrics--4"), false);
+    assert.ok(mixed.includes("未命中映射"));
+    assert.ok(mixed.includes("已修改的语言分布"));
+    assert.ok(mixed.includes("javascript") && mixed.includes("bash"));
+    assert.equal(mixed.includes("已是目标语言"), false);
+    assert.equal(mixed.includes("未识别"), false);
+    assert.equal(mixed.includes("全部已是"), false);
+
+    const none = html.resultHtml({
+        mode: "mapped", lang: "", total: 3, updated: 0, skipped: 3, undetermined: 0, failed: 0, pending: 0,
+        updatedByLanguage: [], failures: [], failuresTotal: 0
+    }, titleOf, 10, T);
+    assert.ok(none.includes("都已命中。"));
+    assert.equal(none.includes("已修改的语言分布"), false);
+
+    const partial = html.resultHtml({
+        mode: "mapped", lang: "", total: 3, updated: 1, skipped: 1, undetermined: 0, failed: 1, pending: 0,
+        updatedByLanguage: [{lang: "bash", count: 1}], failures: [{id: "b1", rootId: "r1", index: 2, kind: "update", msg: "locked"}], failuresTotal: 1
+    }, titleOf, 100, T);
+    assert.ok(partial.includes("部分完成"));
+    assert.ok(partial.includes("cbn-metric--bad"));
+    assert.ok(partial.includes("Root doc · 第 2 个代码块"));
+    assert.ok(partial.includes("写入失败：locked"));
+});

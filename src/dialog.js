@@ -69,6 +69,8 @@
      *   targets: {notebookIds, docs, skipped},
      *   listLanguages?: string[],       // window.hljs.listLanguages()
      *   hljs?: object,                  // window.hljs (enables auto-detect)
+     *   mapping?: [{from, to}],         // saved custom language mapping
+     *   saveMapping?: (rules) => Promise, // persists the mapping (optional)
      *   readonly?: boolean,
      *   onClosed?: () => void
      * }
@@ -76,6 +78,7 @@
      */
     function openDialog(opts) {
         var t = opts.t;
+        var savedMapping = core.normalizeMapping(opts.mapping);
         var ctrl = {
             disposed: false,
             busy: false,
@@ -94,6 +97,18 @@
             hljs: opts.hljs && typeof opts.hljs.highlight === "function" && typeof opts.hljs.getLanguage === "function" ? opts.hljs : null,
             lists: targets.buildLanguageList(opts.listLanguages || []),
             readonly: !!opts.readonly,
+            // language map (mode "mapped"): `mapping` is what is saved,
+            // `mapText` the textarea draft, `mapDraft` its validation result.
+            mapping: savedMapping,
+            mapText: core.mappingToText(savedMapping),
+            mapDraft: {ok: true, rules: savedMapping.slice()},
+            mapSummary: null,
+            mapPreview: null,
+            mapDirty: false,
+            mapSaveFailed: false,
+            mapSaveTimer: null,
+            mapSaveSeq: 0,
+            saveMapping: typeof opts.saveMapping === "function" ? opts.saveMapping : null,
             model: {notebooks: [], docs: [], moreCount: 0, docsCount: 0, total: 0, stats: []},
             refs: null,
             refsProgress: null,
@@ -260,10 +275,22 @@
                 cLabel = t("close");
             } else if (ctrl.state === "ready") {
                 var auto = ctrl.mode === "auto";
-                pLabel = auto ? t("startAuto") : t("start");
+                var mapped = ctrl.mode === "mapped";
+                pLabel = auto ? t("startAuto") : (mapped ? t("startMapped") : t("start"));
                 if (auto) {
                     pDisabled = ctrl.readonly || !ctrl.hljs;
                     hint = pDisabled && !ctrl.readonly ? t("autoUnavailable") : "";
+                } else if (mapped) {
+                    var mapReady = ctrl.mapDraft.ok && ctrl.mapDraft.rules.length > 0;
+                    var noMatch = mapReady && mapHits() === 0;
+                    pDisabled = ctrl.readonly || !mapReady || noMatch;
+                    if (!ctrl.readonly && !mapReady) {
+                        hint = ctrl.mapDraft.ok ? t("mapNeedRules") : ctrl.mapErrorText || "";
+                    } else if (!ctrl.readonly && noMatch) {
+                        hint = t("mapNoMatch");
+                    } else {
+                        hint = "";
+                    }
                 } else {
                     pDisabled = ctrl.readonly || !ctrl.selected || !core.isValidLanguage(ctrl.selected);
                     hint = pDisabled && !ctrl.readonly ? t("pickLanguageHint") : "";
@@ -305,6 +332,9 @@
             }
             if (p.undetermined !== undefined) {
                 return core.formatMessage(t("progressCountsAuto"), {updated: p.updated, skipped: p.skipped, undetermined: p.undetermined, failed: p.failed});
+            }
+            if (p.mode === "mapped") {
+                return core.formatMessage(t("progressCountsMap"), {updated: p.updated, skipped: p.skipped, failed: p.failed});
             }
             return core.formatMessage(t("progressCounts"), {updated: p.updated, skipped: p.skipped, failed: p.failed});
         }
@@ -349,43 +379,190 @@
                 return;
             }
             var auto = ctrl.mode === "auto";
+            var mapped = ctrl.mode === "mapped";
+            var fixed = !auto && !mapped;
             if (refs.fixedpanel) {
-                setHidden(refs.fixedpanel, auto);
+                setHidden(refs.fixedpanel, !fixed);
             }
             if (refs.autopanel) {
                 setHidden(refs.autopanel, !auto);
             }
+            if (refs.mappanel) {
+                setHidden(refs.mappanel, !mapped);
+            }
             if (refs.modes) {
                 var btns = refs.modes.querySelectorAll ? refs.modes.querySelectorAll("[data-mode]") : [];
                 Array.prototype.forEach.call(btns, function (btn) {
-                    var on = (btn.getAttribute("data-mode") === "auto") === auto;
+                    var on = btn.getAttribute("data-mode") === ctrl.mode;
                     btn.classList.toggle("cbn-mode__btn--active", on);
                     btn.setAttribute("aria-selected", on ? "true" : "false");
                 });
             }
             if (refs.selection) {
-                refs.selection.innerHTML = auto ? html.autoSelectionHtml(t) : html.selectionHtml(ctrl.selected, t);
+                refs.selection.innerHTML = auto ? html.autoSelectionHtml(t)
+                    : (mapped ? html.mapSelectionHtml(t, ctrl.mapDraft.ok ? ctrl.mapDraft.rules.length : 0) : html.selectionHtml(ctrl.selected, t));
             }
             if (refs.stats) {
                 // stats chips only offer a pick action in fixed mode
-                refs.stats.innerHTML = html.statChips(ctrl.data ? ctrl.data.stats : [], auto ? "" : ctrl.selected, t, !auto);
+                refs.stats.innerHTML = html.statChips(ctrl.data ? ctrl.data.stats : [], fixed ? ctrl.selected : "", t, fixed);
                 Array.prototype.forEach.call(refs.stats.querySelectorAll("[data-lang-pick]"), function (chip) {
-                    if (auto) {
+                    if (!fixed) {
                         chip.removeAttribute("data-lang-pick");
                     }
                 });
             }
             if (refs.rendernote) {
-                refs.rendernote.innerHTML = auto ? "" : html.renderNoteHtml(ctrl.selected, t);
-                setHidden(refs.rendernote, auto || !core.isRenderLanguage(ctrl.selected));
+                refs.rendernote.innerHTML = fixed ? html.renderNoteHtml(ctrl.selected, t) : "";
+                setHidden(refs.rendernote, !fixed || !core.isRenderLanguage(ctrl.selected));
             }
+        }
+
+        /* ---------------- language map ---------------- */
+
+        // Localized text of the draft's validation error ("" when valid).
+        function mapErrorTextOf(draft) {
+            if (!draft || draft.ok) {
+                return "";
+            }
+            var key = "mapErr" + draft.error.charAt(0).toUpperCase() + draft.error.slice(1);
+            return core.formatMessage(t(key), {line: draft.line, key: draft.key || ""});
+        }
+
+        // Hit counts the run would use right now: the draft's preview while
+        // the draft is unsaved, the saved map's summary otherwise.
+        function mapHits() {
+            if (!ctrl.mapDraft.ok) {
+                return 0;
+            }
+            if (ctrl.mapDirty) {
+                return ctrl.mapPreview ? ctrl.mapPreview.hits : 0;
+            }
+            return ctrl.mapSummary ? ctrl.mapSummary.hits : 0;
+        }
+
+        // Model for html.mapDynHtml / html.mapPanelHtml.
+        function mapModel() {
+            ctrl.mapErrorText = ctrl.mapDraft.ok ? "" : mapErrorTextOf(ctrl.mapDraft);
+            var summary = ctrl.mapDraft.ok ? (ctrl.mapDirty ? ctrl.mapPreview : ctrl.mapSummary) : null;
+            return {
+                draft: ctrl.mapText,
+                errorText: ctrl.mapErrorText,
+                savedDirty: ctrl.mapDirty,
+                savedFailed: ctrl.mapSaveFailed,
+                hits: summary ? summary.hits : 0,
+                rules: summary ? summary.rules : []
+            };
+        }
+
+        // Validate the textarea draft, recompute the per-rule hit counts and
+        // refresh the map panel's dynamic part (the textarea is left alone).
+        function refreshMapDraft() {
+            var draft = core.checkMappingDraft(ctrl.mapText, function (text) {
+                return String(text).split("\n");
+            });
+            ctrl.mapDraft = draft;
+            ctrl.mapDirty = !draft.ok || !core.sameMapping(draft.rules, ctrl.mapping);
+            ctrl.mapPreview = null;
+            if (draft.ok) {
+                var stats = ctrl.data ? ctrl.data.stats : [];
+                if (ctrl.mapDirty) {
+                    ctrl.mapPreview = core.mappingSummary(stats, draft.rules);
+                } else {
+                    ctrl.mapSummary = core.mappingSummary(stats, draft.rules);
+                }
+            }
+            var refs = ctrl.refs;
+            if (refs && refs.mapdyn) {
+                refs.mapdyn.innerHTML = html.mapDynHtml(mapModel(), t);
+            }
+            if (refs && refs.mapinput) {
+                refs.mapinput.setAttribute("aria-invalid", draft.ok ? "false" : "true");
+            }
+            applyModePanel();
+            updateFooter();
+        }
+
+        // Save the draft (when valid and changed) through opts.saveMapping.
+        function persistMapping() {
+            if (ctrl.mapSaveTimer) {
+                clearTimeout(ctrl.mapSaveTimer);
+                ctrl.mapSaveTimer = null;
+            }
+            if (ctrl.readonly || ctrl.closing) {
+                return;
+            }
+            if (!ctrl.mapDraft.ok || !ctrl.mapDirty || !ctrl.saveMapping) {
+                return;
+            }
+            var rules = ctrl.mapDraft.rules.map(function (r) { return {from: r.from, to: r.to}; });
+            var seq = ++ctrl.mapSaveSeq;
+            var done = function (ok) {
+                if (ctrl.disposed || ctrl.closing || seq !== ctrl.mapSaveSeq) {
+                    return;
+                }
+                if (!ok) {
+                    ctrl.mapSaveFailed = true;
+                } else {
+                    ctrl.mapping = rules;
+                    ctrl.mapSaveFailed = false;
+                    ctrl.mapDirty = !core.sameMapping(ctrl.mapDraft.rules, ctrl.mapping);
+                    if (!ctrl.mapDirty) {
+                        ctrl.mapSummary = core.mappingSummary(ctrl.data ? ctrl.data.stats : [], ctrl.mapping);
+                        ctrl.mapPreview = null;
+                    }
+                }
+                var refs = ctrl.refs;
+                if (refs && refs.mapdyn) {
+                    refs.mapdyn.innerHTML = html.mapDynHtml(mapModel(), t);
+                }
+                applyModePanel();
+                updateFooter();
+            };
+            try {
+                Promise.resolve(ctrl.saveMapping(rules)).then(function () {
+                    done(true);
+                }, function () {
+                    done(false);
+                });
+            } catch (e) {
+                done(false);
+            }
+        }
+
+        function bindMapPanel() {
+            var refs = ctrl.refs;
+            if (!refs || !refs.mapinput) {
+                return;
+            }
+            on(refs.mapinput, "input", function () {
+                ctrl.mapText = refs.mapinput.value;
+                ctrl.mapSaveFailed = false;
+                refreshMapDraft();
+                if (ctrl.mapSaveTimer) {
+                    clearTimeout(ctrl.mapSaveTimer);
+                }
+                // debounce: validate live, save shortly after typing pauses;
+                // a valid draft is also saved when the run starts, the mode
+                // is left or the dialog closes (persistMapping).
+                if (ctrl.mapDraft.ok && ctrl.mapDirty) {
+                    ctrl.mapSaveTimer = setTimeout(function () {
+                        ctrl.mapSaveTimer = null;
+                        persistMapping();
+                    }, 1500);
+                }
+            });
+            on(refs.mapinput, "blur", function () {
+                if (ctrl.mapDraft.ok && ctrl.mapDirty) {
+                    persistMapping();
+                }
+            });
         }
 
         function setMode(mode) {
             if (ctrl.busy || ctrl.state !== "ready") {
                 return;
             }
-            if (mode !== "auto" && mode !== "fixed") {
+            if (mode !== "auto" && mode !== "fixed" && mode !== "mapped") {
                 return;
             }
             if (mode === "auto" && !ctrl.hljs) {
@@ -394,6 +571,10 @@
             }
             if (ctrl.mode === mode) {
                 return;
+            }
+            // Leaving the map mode: a valid draft is saved right away.
+            if (ctrl.mode === "mapped" && ctrl.mapDraft.ok && ctrl.mapDirty) {
+                persistMapping();
             }
             ctrl.mode = mode;
             updateReady();
@@ -422,6 +603,12 @@
             if (!refs) {
                 return;
             }
+            // Enter in the textarea must not submit the dialog.
+            on(refs.mappanel, "keydown", function (e) {
+                if (e.key === "Enter" && e.target && e.target.getAttribute && e.target.getAttribute("data-role") === "mapinput") {
+                    e.stopPropagation();
+                }
+            });
             on(refs.modes, "click", function (e) {
                 var btn = closestFrom(e.target, "[data-mode]");
                 if (!btn || btn.disabled) {
@@ -499,13 +686,23 @@
         function renderReady() {
             var body = ctrl.el.body;
             var stats = ctrl.data ? ctrl.data.stats : [];
+            // Hit counts depend on the current scope; recompute them for the
+            // saved map (an unsaved draft keeps its own state).
+            if (ctrl.mapDraft.ok && !ctrl.mapDirty) {
+                ctrl.mapSummary = core.mappingSummary(stats, ctrl.mapping);
+            } else if (ctrl.mapDraft.ok) {
+                ctrl.mapPreview = core.mappingSummary(stats, ctrl.mapDraft.rules);
+            }
+            ctrl.mapErrorText = ctrl.mapDraft.ok ? "" : mapErrorTextOf(ctrl.mapDraft);
             body.innerHTML = html.bodyHtml("ready", {
                 total: ctrl.data ? ctrl.data.total : 0,
                 stats: stats,
                 selected: ctrl.selected,
                 mode: ctrl.mode,
                 autoAvailable: !!ctrl.hljs,
-                pickerHtml: pickerMarkup()
+                pickerHtml: pickerMarkup(),
+                ruleCount: ctrl.mapDraft.ok ? ctrl.mapDraft.rules.length : 0,
+                mapModel: mapModel()
             }, t);
             ctrl.refs = {
                 stats: q(body, "[data-role=\"stats\"]"),
@@ -515,9 +712,13 @@
                 rendernote: q(body, "[data-role=\"rendernote\"]"),
                 modes: q(body, "[data-role=\"modes\"]"),
                 fixedpanel: q(body, "[data-role=\"fixedpanel\"]"),
-                autopanel: q(body, "[data-role=\"autopanel\"]")
+                autopanel: q(body, "[data-role=\"autopanel\"]"),
+                mappanel: q(body, "[data-role=\"mappanel\"]"),
+                mapinput: q(body, "[data-role=\"mapinput\"]"),
+                mapdyn: q(body, "[data-role=\"mapdyn\"]")
             };
             bindReady();
+            bindMapPanel();
             applyModePanel();
         }
 
@@ -542,9 +743,7 @@
             if (r.fill && r.fill.style) {
                 r.fill.style.width = (p.total > 0 ? Math.min(100, Math.round((p.processed / p.total) * 100)) : 0) + "%";
             }
-            setText(r.counts, p.undetermined !== undefined
-                ? core.formatMessage(t("progressCountsAuto"), {updated: p.updated, skipped: p.skipped, undetermined: p.undetermined, failed: p.failed})
-                : core.formatMessage(t("progressCounts"), {updated: p.updated, skipped: p.skipped, failed: p.failed}));
+            setText(r.counts, progressCountsText(p));
             if (ctrl.el && ctrl.el.hint && !ctrl.hintFlash) {
                 setText(ctrl.el.hint, progressCountsText(p));
             }
@@ -704,6 +903,14 @@
             return detect.targetForDOM(dom, ctrl.hljs);
         }
 
+        // Target language of one block in language-map mode. Called by the
+        // engine with the DOM string, the row and the block's current
+        // language; null leaves the block untouched (counted as skipped).
+        function mappedTarget(dom, row, current) {
+            var rules = ctrl.mapDraft && ctrl.mapDraft.ok ? ctrl.mapDraft.rules : ctrl.mapping;
+            return core.mapLanguage(rules, current);
+        }
+
         function startRun(blocks, modeOverride) {
             if (ctrl.busy || ctrl.disposed) {
                 return;
@@ -711,10 +918,15 @@
             if (ctrl.state !== "ready" && ctrl.state !== "done") {
                 return;
             }
-            var mode = modeOverride === "auto" || modeOverride === "fixed" ? modeOverride : ctrl.mode;
+            var mode = modeOverride === "auto" || modeOverride === "fixed" || modeOverride === "mapped" ? modeOverride : ctrl.mode;
             var auto = mode === "auto";
+            var mapped = mode === "mapped";
             if (auto) {
                 if (!ctrl.hljs) {
+                    return;
+                }
+            } else if (mapped) {
+                if (!ctrl.mapDraft.ok || !ctrl.mapDraft.rules.length) {
                     return;
                 }
             } else if (!ctrl.selected || !core.isValidLanguage(ctrl.selected)) {
@@ -726,17 +938,21 @@
             if (!list.length) {
                 return;
             }
+            if (mapped) {
+                // The rules about to run are the ones that should persist.
+                persistMapping();
+            }
             var token = ++ctrl.token;
             ctrl.busy = true;
             ctrl.state = "running";
             ctrl.hintFlash = null;
             ctrl.run = {
                 mode: mode,
-                lang: auto ? "" : ctrl.selected,
+                lang: auto || mapped ? "" : ctrl.selected,
                 start: Date.now(),
                 elapsed: 0,
                 summary: null,
-                progress: {stage: "reading", processed: 0, total: list.length, updated: 0, skipped: 0, failed: 0, undetermined: auto ? 0 : undefined}
+                progress: {stage: "reading", mode: mode, processed: 0, total: list.length, updated: 0, skipped: 0, failed: 0, undetermined: auto ? 0 : undefined}
             };
             renderTargetbar();
             renderNotices();
@@ -745,13 +961,17 @@
             var alive = function () {
                 return !ctrl.disposed && !ctrl.closing && token === ctrl.token;
             };
-            var target = auto ? autoTarget : ctrl.selected;
+            var target = auto ? autoTarget : (mapped ? mappedTarget : ctrl.selected);
             engine.applyLanguage(opts.api, list, target, {
+                mode: mapped ? "mapped" : undefined,
                 batchSize: opts.batchSize,
                 isAlive: alive,
                 onProgress: function (p) {
                     if (!alive()) {
                         return;
+                    }
+                    if (mapped && p && p.mode === undefined) {
+                        p = Object.assign({}, p, {mode: "mapped"});
                     }
                     ctrl.run.progress = p;
                     updateProgress(p);
@@ -827,6 +1047,9 @@
                 flashHint(t("busyCloseHint"));
                 return;
             }
+            if (ctrl.mapDraft && ctrl.mapDraft.ok && ctrl.mapDirty) {
+                persistMapping();
+            }
             // stop any late response from touching the closing dialog
             ctrl.closing = true;
             ctrl.token++;
@@ -844,6 +1067,10 @@
             if (ctrl.hintTimer) {
                 clearTimeout(ctrl.hintTimer);
                 ctrl.hintTimer = null;
+            }
+            if (ctrl.mapSaveTimer) {
+                clearTimeout(ctrl.mapSaveTimer);
+                ctrl.mapSaveTimer = null;
             }
             ctrl.refs = null;
             ctrl.refsProgress = null;

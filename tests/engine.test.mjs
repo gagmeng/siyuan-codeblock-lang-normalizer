@@ -630,6 +630,123 @@ test("applyLanguage: invalid fixed language resolves to null; a function is neve
     assert.equal(api.calls.length, 0);
 });
 
+test("applyLanguage mapped mode: only languages with a rule are rewritten, the rest is skipped", async () => {
+    const ids = [b64(1), b64(2), b64(3), b64(4), b64(5)];
+    const dom = {
+        [ids[0]]: plainDom(ids[0], "js", "console.log(1)"),
+        [ids[1]]: plainDom(ids[1], "shell", "echo hi"),
+        [ids[2]]: plainDom(ids[2], "javascript", "const a = 1;"),
+        [ids[3]]: plainDom(ids[3], "python", "print(1)"),
+        [ids[4]]: plainDom(ids[4], "", "x = 1")
+    };
+    const rules = [{from: "js", to: "javascript"}, {from: "shell", to: "bash"}];
+    const seen = [];
+    const mapper = (domString, row, current) => {
+        seen.push([row.id, current]);
+        return core.mapLanguage(rules, current);
+    };
+    const api = makeApi({dom}, rowsFor(ids));
+    const progress = [];
+    const summary = await engine.applyLanguage(api, rowsFor(ids), mapper, {mode: "mapped", onProgress: (p) => progress.push(p)});
+    assert.equal(summary.mode, "mapped");
+    assert.equal(summary.lang, "");
+    assert.equal(summary.total, 5);
+    assert.equal(summary.updated, 2);
+    assert.equal(summary.skipped, 3, "unmatched blocks are counted as skipped");
+    assert.equal(summary.undetermined, 0, "mapped mode never reports undetermined");
+    assert.equal(summary.failed, 0);
+    assert.equal(summary.pending, 0);
+    assert.equal(summary.updated + summary.skipped + summary.undetermined + summary.failed + summary.pending, 5);
+    assert.deepEqual(seen, [[ids[0], "js"], [ids[1], "shell"], [ids[2], "javascript"], [ids[3], "python"], [ids[4], ""]]);
+    assert.equal(core.parseCodeBlockDOM(dom[ids[0]]).lang, "javascript");
+    assert.equal(core.parseCodeBlockDOM(dom[ids[0]]).code, "console.log(1)");
+    assert.equal(core.parseCodeBlockDOM(dom[ids[1]]).lang, "bash");
+    assert.equal(core.parseCodeBlockDOM(dom[ids[2]]).lang, "javascript");
+    assert.equal(core.parseCodeBlockDOM(dom[ids[3]]).lang, "python");
+    assert.deepEqual(api.writes.flat().sort(), [ids[0], ids[1]].sort(), "only the mapped blocks are written");
+    assert.deepEqual(summary.updatedByLanguage, [{lang: "bash", count: 1}, {lang: "javascript", count: 1}]);
+    assert.equal(progress.every((p) => p.undetermined === undefined), true, "mapped progress has no undetermined field");
+    assert.equal(progress.every((p) => p.mode === "mapped"), true);
+    assert.deepEqual([progress[progress.length - 1].updated, progress[progress.length - 1].skipped, progress[progress.length - 1].failed], [2, 3, 0]);
+    assert.equal(progress[progress.length - 1].processed, 5);
+
+    // running the same mapping again changes nothing: every block is skipped
+    const summary2 = await engine.applyLanguage(api, rowsFor(ids), mapper, {mode: "mapped"});
+    assert.equal(summary2.updated, 0);
+    assert.equal(summary2.skipped, 5);
+    assert.equal(api.writes.flat().length, 2, "second run writes nothing");
+});
+
+test("applyLanguage mapped mode: an unparseable DOM is a parse failure and the mapper is not called for it", async () => {
+    const ids = [b64(1), b64(2)];
+    const dom = {[ids[0]]: plainDom(ids[0], "js", "x"), [ids[1]]: "<p>not a code block</p>"};
+    let called = 0;
+    const api = makeApi({dom}, rowsFor(ids));
+    const summary = await engine.applyLanguage(api, rowsFor(ids), () => {
+        called++;
+        return "python";
+    }, {mode: "mapped"});
+    assert.equal(called, 1);
+    assert.equal(summary.failed, 1);
+    assert.equal(summary.failures[0].kind, "parse");
+    assert.equal(summary.failures[0].id, ids[1]);
+    assert.equal(summary.updated, 1);
+    assert.equal(summary.skipped, 0);
+});
+
+test("applyLanguage mapped mode: an invalid mapped language is a parse failure, a throwing mapper skips", async () => {
+    const ids = [b64(1), b64(2), b64(3)];
+    const dom = {
+        [ids[0]]: plainDom(ids[0], "c", "x"),
+        [ids[1]]: plainDom(ids[1], "cpp", "y"),
+        [ids[2]]: plainDom(ids[2], "go", "z")
+    };
+    const api = makeApi({dom}, rowsFor(ids));
+    const summary = await engine.applyLanguage(api, rowsFor(ids), (domString, row) => {
+        if (row.id === ids[0]) return "bad lang!";
+        if (row.id === ids[1]) throw new Error("bug in mapper");
+        return "bad lang!"; // ids[2]
+    }, {mode: "mapped"});
+    // a mapper that throws counts as "no rule applies" (skip); a non-empty
+    // result that is not a valid language is a parse failure and is not written
+    assert.equal(summary.failed, 2);
+    assert.deepEqual(summary.failures.map((f) => f.id), [ids[0], ids[2]]);
+    assert.equal(summary.failures.every((f) => f.kind === "parse"), true);
+    assert.equal(summary.skipped, 1, "a throwing mapper leaves the block untouched");
+    assert.equal(summary.updated, 0);
+    assert.equal(api.writes.length, 0);
+    assert.equal(core.parseCodeBlockDOM(dom[ids[0]]).lang, "c");
+});
+
+test("applyLanguage mapped mode: switching a block between code block and render node", async () => {
+    const ids = [b64(1), b64(2)];
+    const dom = {
+        [ids[0]]: plainDom(ids[0], "js", "graph TD\n  A --> B"),
+        [ids[1]]: `<div data-node-id="${ids[1]}" data-type="NodeCodeBlock" class="render-node" data-subtype="mermaid" data-content="graph TD" data-node-index="1"><div spin="1"></div><div class="protyle-attr" contenteditable="false">​</div></div>`
+    };
+    const rules = [{from: "js", to: "mermaid"}, {from: "mermaid", to: "plaintext"}];
+    const api = makeApi({dom}, rowsFor(ids));
+    const summary = await engine.applyLanguage(api, rowsFor(ids), (d, row, current) => core.mapLanguage(rules, current), {mode: "mapped"});
+    assert.equal(summary.updated, 2);
+    assert.equal(summary.skipped, 0);
+    const first = core.parseCodeBlockDOM(dom[ids[0]]);
+    assert.equal(first.lang, "mermaid");
+    assert.equal(first.render, true);
+    assert.equal(first.code, "graph TD\n  A --> B");
+    const second = core.parseCodeBlockDOM(dom[ids[1]]);
+    assert.equal(second.lang, "plaintext");
+    assert.equal(second.render, false);
+    assert.equal(second.code, "graph TD");
+});
+
+test("applyLanguage mapped mode: without a function nothing runs", async () => {
+    const ids = [b64(1)];
+    const dom = {[ids[0]]: plainDom(ids[0], "c", "x")};
+    const api = makeApi({dom}, rowsFor(ids));
+    assert.equal(await engine.applyLanguage(api, rowsFor(ids), "python", {mode: "mapped"}), null);
+    assert.equal(api.calls.length, 0);
+});
+
 test("countLanguages sorts by count then name", () => {
     const out = engine.countLanguages({python: 2, c: 5, go: 2});
     assert.deepEqual(out, [{lang: "c", count: 5}, {lang: "go", count: 2}, {lang: "python", count: 2}]);

@@ -2,7 +2,7 @@
   "name": "siyuan-codeblock-lang-normalizer",
   "author": "gagmeng",
   "url": "https://github.com/gagmeng/siyuan-codeblock-lang-normalizer",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "minAppVersion": "3.5.3",
   "backends": ["all"],
   "frontends": ["desktop", "browser-desktop"],

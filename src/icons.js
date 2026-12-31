@@ -101,7 +101,17 @@
         symbol("iconCbnWand",
             "<path d=\"m4.5 19.5 10-10\"/>" +
             "<path d=\"m12.4 7.6 1.6-1.6a1.6 1.6 0 0 1 2.3 0l1.7 1.7a1.6 1.6 0 0 1 0 2.3l-1.6 1.6z\"/>" +
-            "<path d=\"M17.5 3.5v2M20.5 6.5h-2M20 12.5v1.6M13 3.5v1.6\"/>")
+            "<path d=\"M17.5 3.5v2M20.5 6.5h-2M20 12.5v1.6M13 3.5v1.6\"/>"),
+        // Two linked nodes: "language mapping".
+        symbol("iconCbnMap",
+            "<circle cx=\"5.5\" cy=\"6.5\" r=\"2.2\"/>" +
+            "<circle cx=\"18.5\" cy=\"17.5\" r=\"2.2\"/>" +
+            "<path d=\"M7.7 8.2c3.2 2.6 6.6 1.6 8.6 4.2\"/>" +
+            "<path d=\"m13.6 11.2 3 .9-.5-3.1\"/>"),
+        // Plus.
+        symbol("iconCbnPlus",
+            "<path d=\"M12 5v14\"/>" +
+            "<path d=\"M5 12h14\"/>")
     ].join("");
 
     return {
@@ -111,7 +121,7 @@
             "iconCbLang", "iconCbnNotebook", "iconCbnDoc", "iconCbnDocs", "iconCbnFolder", "iconCbnSearch",
             "iconCbnCheck", "iconCbnClose", "iconCbnChevronRight", "iconCbnChevronDown", "iconCbnAlert",
             "iconCbnInfo", "iconCbnSparkle", "iconCbnTree", "iconCbnClock", "iconCbnArrowRight", "iconCbnLock",
-            "iconCbnWand"
+            "iconCbnWand", "iconCbnMap", "iconCbnPlus"
         ]
     };
 });

@@ -369,3 +369,101 @@ test("pruneDocTargets removes covered targets", () => {
     const out3 = core.pruneDocTargets([], [{id: ID, path: `/${ID}.sy`}, {id: ID, path: `/${ID}.sy`}], []);
     assert.equal(out3.length, 1);
 });
+
+/* ---------------- custom language mapping (mode "mapped") ---------------- */
+
+test("normalizeMapping: trims, drops invalid/self/duplicate entries, first wins", () => {
+    const out = core.normalizeMapping([
+        {from: " js ", to: " javascript "},
+        null,
+        "js = javascript",
+        {from: "", to: "bash"},
+        {from: "shell", to: ""},
+        {from: "=bad", to: "bash"},
+        {from: "JS", to: "typescript"},          // duplicate (case-insensitive), first wins
+        {from: "Shell", to: "shell"},            // self-mapping
+        {from: "  ", to: "x"},
+        {from: "c++", to: "cpp"}
+    ]);
+    assert.deepEqual(out, [{from: "js", to: "javascript"}, {from: "c++", to: "cpp"}]);
+    assert.deepEqual(core.normalizeMapping(null), []);
+    assert.deepEqual(core.normalizeMapping({from: "a", to: "b"}), []);
+});
+
+test("findMappingRule / mapLanguage: case-insensitive source, exact target, null without a rule", () => {
+    const rules = [{from: "JS", to: "javascript"}, {from: "shell", to: "bash"}];
+    assert.deepEqual(core.findMappingRule(rules, "js"), {from: "JS", to: "javascript"});
+    assert.equal(core.findMappingRule(rules, "SHELL").to, "bash");
+    assert.equal(core.findMappingRule(rules, "python"), null);
+    assert.equal(core.findMappingRule(rules, ""), null);
+    assert.equal(core.findMappingRule(null, "js"), null);
+    assert.equal(core.mapLanguage(rules, "js"), "javascript");
+    assert.equal(core.mapLanguage(rules, "python"), null);
+    assert.equal(core.mapLanguage(rules, null), null);
+});
+
+test("sameMapping compares normalized rule lists in order", () => {
+    const a = [{from: "js", to: "javascript"}, {from: "shell", to: "bash"}];
+    assert.equal(core.sameMapping(a, [{from: "js", to: "javascript"}, {from: "shell", to: "bash"}]), true);
+    assert.equal(core.sameMapping(a, [{from: "shell", to: "bash"}, {from: "js", to: "javascript"}]), false);
+    assert.equal(core.sameMapping(a, [{from: "js", to: "javascript"}]), false);
+    assert.equal(core.sameMapping([], null), true);
+});
+
+test("parseMappingLine / checkMappingDraft: 'from = to' lines with line-numbered errors", () => {
+    assert.deepEqual(core.parseMappingLine("  "), {empty: true});
+    assert.deepEqual(core.parseMappingLine("js = javascript"), {ok: true, from: "js", to: "javascript", self: false});
+    assert.deepEqual(core.parseMappingLine("  js=javascript  "), {ok: true, from: "js", to: "javascript", self: false});
+    assert.deepEqual(core.parseMappingLine("JS = js"), {ok: true, from: "JS", to: "js", self: true});
+    assert.equal(core.parseMappingLine("js javascript").error, "format");
+    assert.equal(core.parseMappingLine("js =").error, "format");
+    assert.equal(core.parseMappingLine(" = javascript").error, "format");
+    assert.equal(core.parseMappingLine("js = two words").error, "invalidTo");
+    assert.equal(core.parseMappingLine("bad lang = json").error, "invalidFrom");
+    // c++ has no "=", the first "=" splits
+    assert.deepEqual(core.parseMappingLine("c++=cpp"), {ok: true, from: "c++", to: "cpp", self: false});
+
+    const ok = core.checkMappingDraft("\njs = javascript\n\nshell = bash\n");
+    assert.deepEqual(ok, {ok: true, rules: [{from: "js", to: "javascript"}, {from: "shell", to: "bash"}]});
+    assert.deepEqual(core.checkMappingDraft("   \n\t\n"), {ok: true, rules: []});
+
+    assert.deepEqual(core.checkMappingDraft("js = javascript\nconsole.log"), {ok: false, line: 2, error: "format"});
+    assert.deepEqual(core.checkMappingDraft("js = javascript\nbad lang = bash"), {ok: false, line: 2, error: "invalidFrom"});
+    assert.deepEqual(core.checkMappingDraft("js = two words"), {ok: false, line: 1, error: "invalidTo"});
+    assert.deepEqual(core.checkMappingDraft("js = js"), {ok: false, line: 1, error: "self"});
+    assert.deepEqual(core.checkMappingDraft("js = javascript\nJS = typescript"), {ok: false, line: 2, error: "duplicate", key: "JS"});
+    // CRLF and CR drafts work too
+    assert.equal(core.checkMappingDraft("a = b\r\nc = d").ok, true);
+    assert.equal(core.checkMappingDraft("a = b\rc = d").ok, true);
+    // custom line splitter (the UI keeps one line per textarea line)
+    assert.deepEqual(core.checkMappingDraft("x", () => ["js = javascript", "bad"]), {ok: false, line: 2, error: "format"});
+});
+
+test("mappingSummary counts matching blocks per rule", () => {
+    const stats = [
+        {lang: "JS", count: 3},
+        {lang: "js", count: 1},
+        {lang: "", count: 2},
+        {lang: "python", count: 4},
+        {lang: "shell", count: 2}
+    ];
+    const rules = [{from: "js", to: "javascript"}, {from: "shell", to: "bash"}, {from: "go", to: "golang"}];
+    const out = core.mappingSummary(stats, rules);
+    assert.equal(out.hits, 6);
+    assert.equal(out.matched, 2);
+    assert.deepEqual(out.rules, [
+        {from: "js", to: "javascript", count: 4},
+        {from: "shell", to: "bash", count: 2},
+        {from: "go", to: "golang", count: 0}
+    ]);
+    assert.deepEqual(core.mappingSummary(null, rules).hits, 0);
+    assert.deepEqual(core.mappingSummary(stats, null).rules, []);
+});
+
+test("mappingToText round-trips through checkMappingDraft", () => {
+    const rules = [{from: "js", to: "javascript"}, {from: "c++", to: "cpp"}];
+    const text = core.mappingToText(rules);
+    assert.equal(text, "js = javascript\nc++ = cpp");
+    assert.deepEqual(core.checkMappingDraft(text), {ok: true, rules});
+    assert.equal(core.mappingToText([]), "");
+});

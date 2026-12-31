@@ -131,16 +131,23 @@
         return "<span class=\"cbn-selection__tag cbn-selection__tag--auto\">" + svg("iconCbnWand") + "<span>" + esc(t("modeAuto")) + "</span></span>";
     }
 
-    /* ---------------- mode switch (fixed language / auto-detect) ---------------- */
+    function mapSelectionHtml(t, ruleCount) {
+        var text = ruleCount > 0 ? core.formatMessage(t("mapRuleCount"), {count: ruleCount}) : t("mapNoRules");
+        return "<span class=\"cbn-selection__tag cbn-selection__tag--auto\">" + svg("iconCbnMap") + "<span>" + esc(text) + "</span></span>";
+    }
+
+    /* ---------------- mode switch (fixed language / auto-detect / language map) ---------------- */
 
     function modeSwitchHtml(mode, autoAvailable, t) {
-        var auto = mode === "auto";
-        var fixedBtn = "<button type=\"button\" class=\"cbn-mode__btn" + (auto ? "" : " cbn-mode__btn--active") + "\" data-mode=\"fixed\" role=\"tab\" aria-selected=\"" + (auto ? "false" : "true") + "\">" +
+        var m = mode === "auto" ? "auto" : (mode === "mapped" ? "mapped" : "fixed");
+        var fixedBtn = "<button type=\"button\" class=\"cbn-mode__btn" + (m === "fixed" ? " cbn-mode__btn--active" : "") + "\" data-mode=\"fixed\" role=\"tab\" aria-selected=\"" + (m === "fixed" ? "true" : "false") + "\">" +
             svg("iconCbLang") + "<span>" + esc(t("modeFixed")) + "</span></button>";
-        var autoBtn = "<button type=\"button\" class=\"cbn-mode__btn" + (auto ? " cbn-mode__btn--active" : "") + "\" data-mode=\"auto\" role=\"tab\" aria-selected=\"" + (auto ? "true" : "false") + "\"" +
+        var autoBtn = "<button type=\"button\" class=\"cbn-mode__btn" + (m === "auto" ? " cbn-mode__btn--active" : "") + "\" data-mode=\"auto\" role=\"tab\" aria-selected=\"" + (m === "auto" ? "true" : "false") + "\"" +
             (autoAvailable ? "" : " disabled title=\"" + esc(t("autoUnavailable")) + "\"") + ">" +
             svg("iconCbnWand") + "<span>" + esc(t("modeAuto")) + "</span></button>";
-        return "<div class=\"cbn-mode\" data-role=\"modes\" role=\"tablist\" aria-label=\"" + esc(t("targetLanguage")) + "\">" + fixedBtn + autoBtn + "</div>";
+        var mapBtn = "<button type=\"button\" class=\"cbn-mode__btn" + (m === "mapped" ? " cbn-mode__btn--active" : "") + "\" data-mode=\"mapped\" role=\"tab\" aria-selected=\"" + (m === "mapped" ? "true" : "false") + "\">" +
+            svg("iconCbnMap") + "<span>" + esc(t("modeMapped")) + "</span></button>";
+        return "<div class=\"cbn-mode cbn-mode--3\" data-role=\"modes\" role=\"tablist\" aria-label=\"" + esc(t("targetLanguage")) + "\">" + fixedBtn + autoBtn + mapBtn + "</div>";
     }
 
     function autoPanelHtml(autoAvailable, t) {
@@ -154,6 +161,54 @@
             "<div class=\"cbn-auto__body\"><div class=\"cbn-auto__title\">" + esc(t("autoTitle")) + "</div>" +
             "<div class=\"cbn-auto__text\">" + esc(t("autoText")) + "</div></div></div>" +
             "<ul class=\"cbn-auto__points\">" + points + "</ul>";
+    }
+
+    /* ---------------- language map panel ---------------- */
+
+    // Dynamic part of the map panel (everything below the textarea), so the
+    // textarea itself is never re-created while the user types.
+    // `model`: {errorText (already localized, "" when valid), savedDirty, savedFailed,
+    //           hits, rules: [{from, to, count}]}
+    function mapDynHtml(model, t) {
+        var rules = model.rules || [];
+        var errText = typeof model.errorText === "string" ? model.errorText : "";
+        var html = "<div class=\"cbn-map__status\">";
+        if (errText) {
+            html += "<span class=\"cbn-map__error\" data-role=\"maperr\">" + svg("iconCbnAlert") + "<span>" + esc(errText) + "</span></span>";
+        } else if (model.savedFailed) {
+            html += "<span class=\"cbn-map__error\" data-role=\"maperr\">" + svg("iconCbnAlert") + "<span>" + esc(t("mapSaveFailed")) + "</span></span>";
+        } else if (model.savedDirty) {
+            html += "<span class=\"cbn-map__dirty\" data-role=\"mapdirty\">" + esc(t("mapUnsaved")) + "</span>";
+        } else if (rules.length) {
+            html += "<span class=\"cbn-map__saved\" data-role=\"mapsaved\">" + svg("iconCbnCheck") + "<span>" + esc(t("mapSaved")) + "</span></span>";
+        }
+        html += "</div>";
+        var hasMatch = (model.hits || 0) > 0;
+        if (!errText && rules.length) {
+            html += "<div class=\"cbn-map__summary\" data-role=\"mapsummary\">" + esc(core.formatMessage(hasMatch ? t("mapSummary") : t("mapSummaryNone"), {hits: model.hits || 0, count: rules.length})) + "</div>";
+            html += "<div class=\"cbn-chips cbn-map__rules\" data-role=\"maprules\">";
+            rules.forEach(function (r) {
+                html += "<span class=\"cbn-chip cbn-chip--stat cbn-chip--map" + (r.count > 0 ? "" : " cbn-chip--none") + "\">" +
+                    "<span class=\"cbn-chip__text\">" + esc(r.from) + "</span>" + svg("iconCbnArrowRight", "cbn-map__arrow") +
+                    "<span class=\"cbn-chip__text\">" + esc(r.to) + "</span><span class=\"cbn-chip__count\">" + r.count + "</span></span>";
+            });
+            html += "</div>";
+        } else if (!errText) {
+            html += "<div class=\"cbn-map__empty\" data-role=\"mapsummary\">" + svg("iconCbnInfo") + "<span>" + esc(t("mapEmptyHint")) + "</span></div>";
+        }
+        return html;
+    }
+
+    // Full map panel. `model`: mapDynHtml model + {draft, disabled}
+    function mapPanelHtml(model, t) {
+        var draft = typeof model.draft === "string" ? model.draft : "";
+        return "<div class=\"cbn-map__head\">" + svg("iconCbnMap", "cbn-map__icon") +
+            "<div class=\"cbn-map__body\"><div class=\"cbn-map__title\">" + esc(t("mapTitle")) + "</div>" +
+            "<div class=\"cbn-map__text\">" + esc(t("mapText")) + "</div></div></div>" +
+            "<textarea class=\"cbn-map__input\" data-role=\"mapinput\" rows=\"5\" spellcheck=\"false\" autocomplete=\"off\" wrap=\"off\"" +
+            (model.disabled ? " disabled" : "") +
+            " aria-label=\"" + esc(t("mapTitle")) + "\" placeholder=\"" + esc(t("mapPlaceholder")) + "\">" + esc(draft) + "</textarea>" +
+            "<div class=\"cbn-map__dyn\" data-role=\"mapdyn\">" + mapDynHtml(model, t) + "</div>";
     }
 
     /* ---------------- body states ---------------- */
@@ -181,19 +236,20 @@
             return html;
         }
         // ready: stats + picker
+        var mode = model.mode === "auto" ? "auto" : (model.mode === "mapped" ? "mapped" : "fixed");
+        var autoAvailable = model.autoAvailable !== false;
+        var selection = mode === "auto" ? autoSelectionHtml(t) : (mode === "mapped" ? mapSelectionHtml(t, model.ruleCount || 0) : selectionHtml(model.selected, t));
         html += "<div class=\"cbn-section\">" +
             "<div class=\"cbn-section__head\"><span class=\"cbn-section__title\">" + esc(t("statsTitle")) + "</span>" +
             "<span class=\"cbn-section__meta\">" + esc(core.formatMessage(t("blocksCount"), {count: model.total})) + "</span></div>" +
-            "<div class=\"cbn-chips cbn-chips--stats\" data-role=\"stats\">" + statChips(model.stats, model.mode === "auto" ? "" : model.selected, t, model.mode !== "auto") + "</div>" +
-            "<div class=\"cbn-render-note\" data-role=\"rendernote\"" + (model.mode !== "auto" && core.isRenderLanguage(model.selected) ? "" : " hidden") + ">" + (model.mode === "auto" ? "" : renderNoteHtml(model.selected, t)) + "</div>" +
+            "<div class=\"cbn-chips cbn-chips--stats\" data-role=\"stats\">" + statChips(model.stats, mode === "fixed" ? model.selected : "", t, mode === "fixed") + "</div>" +
+            "<div class=\"cbn-render-note\" data-role=\"rendernote\"" + (mode === "fixed" && core.isRenderLanguage(model.selected) ? "" : " hidden") + ">" + (mode === "fixed" ? renderNoteHtml(model.selected, t) : "") + "</div>" +
             "</div>";
-        var mode = model.mode === "auto" ? "auto" : "fixed";
-        var autoAvailable = model.autoAvailable !== false;
         html += "<div class=\"cbn-section\">" +
             "<div class=\"cbn-section__head\"><span class=\"cbn-section__title\">" + esc(t("targetLanguage")) + "</span>" +
-            "<span class=\"cbn-selection\" data-role=\"selection\">" + (mode === "auto" ? autoSelectionHtml(t) : selectionHtml(model.selected, t)) + "</span></div>" +
+            "<span class=\"cbn-selection\" data-role=\"selection\">" + selection + "</span></div>" +
             modeSwitchHtml(mode, autoAvailable, t) +
-            "<div class=\"cbn-fixed-panel\" data-role=\"fixedpanel\"" + (mode === "auto" ? " hidden" : "") + ">" +
+            "<div class=\"cbn-fixed-panel\" data-role=\"fixedpanel\"" + (mode === "fixed" ? "" : " hidden") + ">" +
             "<div class=\"cbn-search\">" + svg("iconCbnSearch", "cbn-search__icon") +
             "<input type=\"text\" class=\"cbn-search__input\" data-role=\"search\" spellcheck=\"false\" autocomplete=\"off\" " +
             "placeholder=\"" + esc(t("searchPlaceholder")) + "\" aria-label=\"" + esc(t("searchPlaceholder")) + "\">" +
@@ -201,6 +257,7 @@
             "<div class=\"cbn-picker\" data-role=\"picker\" role=\"listbox\">" + model.pickerHtml + "</div>" +
             "</div>" +
             "<div class=\"cbn-auto-panel\" data-role=\"autopanel\"" + (mode === "auto" ? "" : " hidden") + ">" + autoPanelHtml(autoAvailable, t) + "</div>" +
+            "<div class=\"cbn-map-panel\" data-role=\"mappanel\"" + (mode === "mapped" ? "" : " hidden") + ">" + mapPanelHtml(model.mapModel || {}, t) + "</div>" +
             "</div>";
         return html;
     }
@@ -225,6 +282,7 @@
 
     function resultHtml(summary, titleOf, elapsedMs, t) {
         var auto = summary.mode === "auto";
+        var mapped = summary.mode === "mapped";
         var ok = summary.failed === 0 && summary.pending === 0 && !summary.networkFailed;
         var undetermined = summary.undetermined || 0;
         var allSame = summary.updated === 0 && summary.skipped > 0 && undetermined === 0 && ok;
@@ -240,9 +298,23 @@
                 "<div class=\"cbn-message__text\">" + esc(t("errorNetwork")) + "</div></div></div>";
         }
         if (allSame) {
-            html += "<div class=\"cbn-result__note\">" + esc(auto ? t("autoNothingToChange") : core.formatMessage(t("alreadyTarget"), {lang: summary.lang})) + "</div>";
+            var sameNote = auto ? t("autoNothingToChange") : (mapped ? t("mapNothingToChange") : core.formatMessage(t("alreadyTarget"), {lang: summary.lang}));
+            html += "<div class=\"cbn-result__note\">" + esc(sameNote) + "</div>";
         }
-        if (auto) {
+        if (mapped) {
+            html += "<div class=\"cbn-metrics\">" +
+                "<div class=\"cbn-metric cbn-metric--ok\">" + svg("iconCbnCheck") + "<div class=\"cbn-metric__value\">" + summary.updated + "</div><div class=\"cbn-metric__label\">" + esc(t("resultUpdated")) + "</div></div>" +
+                "<div class=\"cbn-metric cbn-metric--muted\">" + svg("iconCbnArrowRight") + "<div class=\"cbn-metric__value\">" + summary.skipped + "</div><div class=\"cbn-metric__label\">" + esc(t("resultSkippedMap")) + "</div></div>" +
+                "<div class=\"cbn-metric" + (summary.failed ? " cbn-metric--bad" : " cbn-metric--muted") + "\">" + svg("iconCbnAlert") + "<div class=\"cbn-metric__value\">" + summary.failed + "</div><div class=\"cbn-metric__label\">" + esc(t("resultFailedCount")) + "</div></div>" +
+                "</div>";
+            if (summary.updatedByLanguage && summary.updatedByLanguage.length) {
+                html += "<div class=\"cbn-dist\"><div class=\"cbn-group__title\">" + esc(t("autoDistTitle")) + "</div><div class=\"cbn-chips cbn-dist__chips\">";
+                summary.updatedByLanguage.forEach(function (item) {
+                    html += "<span class=\"cbn-chip cbn-chip--stat cbn-chip--dist\">" + svg("iconCbLang") + "<span class=\"cbn-chip__text\">" + esc(item.lang) + "</span><span class=\"cbn-chip__count\">" + item.count + "</span></span>";
+                });
+                html += "</div></div>";
+            }
+        } else if (auto) {
             html += "<div class=\"cbn-metrics cbn-metrics--4\">" +
                 "<div class=\"cbn-metric cbn-metric--ok\">" + svg("iconCbnCheck") + "<div class=\"cbn-metric__value\">" + summary.updated + "</div><div class=\"cbn-metric__label\">" + esc(t("resultUpdated")) + "</div></div>" +
                 "<div class=\"cbn-metric cbn-metric--muted\">" + svg("iconCbnArrowRight") + "<div class=\"cbn-metric__value\">" + summary.skipped + "</div><div class=\"cbn-metric__label\">" + esc(t("resultSkippedAuto")) + "</div></div>" +
@@ -294,6 +366,9 @@
         autoSelectionHtml: autoSelectionHtml,
         modeSwitchHtml: modeSwitchHtml,
         autoPanelHtml: autoPanelHtml,
+        mapPanelHtml: mapPanelHtml,
+        mapDynHtml: mapDynHtml,
+        mapSelectionHtml: mapSelectionHtml,
         renderNoteHtml: renderNoteHtml,
         bodyHtml: bodyHtml,
         resultHtml: resultHtml,

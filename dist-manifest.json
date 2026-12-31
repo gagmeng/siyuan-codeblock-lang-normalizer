@@ -1,33 +1,33 @@
 {
   "file": "package.zip",
-  "size": 989116,
-  "sha256": "596fe8cf2ba22c08ca50781adb8af29bc03c3308ad989a1535cbb3fccf6edb40",
-  "builtAt": "2026-12-31T00:53:52.032Z",
+  "size": 999189,
+  "sha256": "e2caa115632db28c026be3358b36f639ac775b81a79b5f5237a3f909f6ba1ed1",
+  "builtAt": "2026-12-31T02:34:29.453Z",
   "entries": [
     {
       "name": "plugin.json",
       "size": 891,
-      "sha256": "2d55e67e3a18f59a973b475e7f70744015afd35edd927e6923eee92c55b06089"
+      "sha256": "a03c37e83a46c425c80a0290dcb14437c575c14069836edeb14f1c346a4ee406"
     },
     {
       "name": "index.js",
-      "size": 234003,
-      "sha256": "8369655e3928c3176725082dfa54e16016f96d23b38306477a4f3fe31fb921e8"
+      "size": 262710,
+      "sha256": "0ad2420f434501a9e9c1c05be8ee998a44db98e576dd748c7c7de3e6722806b0"
     },
     {
       "name": "index.css",
-      "size": 25304,
-      "sha256": "26873242084c8e5a5206672e8e58b876d35bab550fa05ba6a06ced7250746aa7"
+      "size": 29285,
+      "sha256": "91b3ba64cbd79761544a54047987ef4f43d430d78df6d8bab0281898420cdf8c"
     },
     {
       "name": "i18n/zh-CN.json",
-      "size": 4592,
-      "sha256": "8f2a19924bf5515a729c0e770dec1ff3856945e87f09f2617e35754f8c726b8c"
+      "size": 6417,
+      "sha256": "1d46b7a7fbba92992b8aab567f58aac9ef1d2da6c105750e1bb3ca3e7e06a74f"
     },
     {
       "name": "i18n/en.json",
-      "size": 4833,
-      "sha256": "0bdeffe7071217d9b6ad5c4b8b540f2909866392d79eee316fdbc768b41eb82f"
+      "size": 6541,
+      "sha256": "1588219ca9c825a274f134dc83e8b1f6894944ee54a9d060532ce9fa023c0fd9"
     },
     {
       "name": "icon.png",
@@ -41,13 +41,13 @@
     },
     {
       "name": "README.md",
-      "size": 10762,
-      "sha256": "2d4277fb55dac6599e47cc296fe1059d47844e7e72b919920cead8e670672f90"
+      "size": 14922,
+      "sha256": "fecd9626fa37dddf87c5f7ad362f106bb774a85d6519e5c07698322ba84c1747"
     },
     {
       "name": "README.zh-CN.md",
-      "size": 10223,
-      "sha256": "1da45c392124399ccdd6cff3ccff93bcac9d1a321d1ed48dbcda9a446942880a"
+      "size": 14172,
+      "sha256": "05de7fffc51deda3aa79bf0e52f12d298993087481f381005e1562aba6ca6873"
     },
     {
       "name": "LICENSE",

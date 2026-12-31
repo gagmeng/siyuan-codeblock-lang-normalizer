@@ -76,6 +76,173 @@
     }
 
     /* ------------------------------------------------------------------ */
+    /* Custom language mapping (mode "mapped")                             */
+    /* ------------------------------------------------------------------ */
+
+    // A mapping rule is {from, to} (one source language → one target
+    // language). Rules are compared case-insensitively and stored in the
+    // exact spelling the user typed.
+
+    function languageKey(lang) {
+        return typeof lang === "string" ? lang.toLowerCase() : "";
+    }
+
+    // Coerce stored/imported data into [{from, to}]. Entries that are not
+    // objects with valid from/to strings, duplicates (first wins) and
+    // self-mappings are dropped.
+    function normalizeMapping(rules) {
+        var out = [];
+        if (!Array.isArray(rules)) {
+            return out;
+        }
+        var seen = {};
+        for (var i = 0; i < rules.length; i++) {
+            var rule = rules[i];
+            if (!rule || typeof rule !== "object") {
+                continue;
+            }
+            var from = typeof rule.from === "string" ? rule.from.trim() : "";
+            var to = typeof rule.to === "string" ? rule.to.trim() : "";
+            if (!from || !to || from.charAt(0) === "=") {
+                continue;
+            }
+            var key = languageKey(from);
+            if (seen[key] || key === languageKey(to)) {
+                continue;
+            }
+            seen[key] = true;
+            out.push({from: from, to: to});
+        }
+        return out;
+    }
+
+    // The rule that applies to `lang` (case-insensitive), or null.
+    function findMappingRule(rules, lang) {
+        var key = languageKey(lang);
+        if (!key || !Array.isArray(rules)) {
+            return null;
+        }
+        for (var i = 0; i < rules.length; i++) {
+            var rule = rules[i];
+            if (rule && languageKey(rule.from) === key) {
+                return rule;
+            }
+        }
+        return null;
+    }
+
+    // Target language for `lang` under a mapping, or null when no rule
+    // applies (the block is then left untouched).
+    function mapLanguage(rules, lang) {
+        var rule = findMappingRule(rules, lang);
+        return rule ? rule.to : null;
+    }
+
+    function sameMapping(a, b) {
+        var na = normalizeMapping(a);
+        var nb = normalizeMapping(b);
+        if (na.length !== nb.length) {
+            return false;
+        }
+        for (var i = 0; i < na.length; i++) {
+            if (na[i].from !== nb[i].from || na[i].to !== nb[i].to) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Parse one line of the textarea form. Returns
+    //   {empty:true} | {ok:true, from, to, self:boolean} | {ok:false, error:"format"|"invalidFrom"|"invalidTo"}
+    function parseMappingLine(line) {
+        var text = String(line == null ? "" : line).trim();
+        if (!text) {
+            return {empty: true};
+        }
+        var idx = text.indexOf("=");
+        if (idx === -1) {
+            return {ok: false, error: "format"};
+        }
+        var from = text.slice(0, idx).trim();
+        var to = text.slice(idx + 1).trim();
+        if (!from || !to) {
+            return {ok: false, error: "format"};
+        }
+        if (!isValidLanguage(from)) {
+            return {ok: false, error: "invalidFrom"};
+        }
+        if (!isValidLanguage(to)) {
+            return {ok: false, error: "invalidTo"};
+        }
+        return {ok: true, from: from, to: to, self: languageKey(from) === languageKey(to)};
+    }
+
+    // Validate the textarea form. `linesOf(text)` is optional and only used
+    // to report the 1-based line number of the first error.
+    // Returns {ok:true, rules} or {ok:false, line, error}.
+    function checkMappingDraft(text, linesOf) {
+        var lines = typeof linesOf === "function" ? linesOf(text) : String(text == null ? "" : text).split(/\r\n|\r|\n/);
+        var rules = [];
+        var seen = {};
+        for (var i = 0; i < lines.length; i++) {
+            var parsed = parseMappingLine(lines[i]);
+            if (parsed.empty) {
+                continue;
+            }
+            if (!parsed.ok) {
+                return {ok: false, line: i + 1, error: parsed.error};
+            }
+            if (parsed.self) {
+                return {ok: false, line: i + 1, error: "self"};
+            }
+            var key = languageKey(parsed.from);
+            if (seen[key]) {
+                return {ok: false, line: i + 1, error: "duplicate", key: parsed.from};
+            }
+            seen[key] = true;
+            rules.push({from: parsed.from, to: parsed.to});
+        }
+        return {ok: true, rules: rules};
+    }
+
+    // Count how many blocks of `stats` ([{lang, count}]) each rule would
+    // rewrite. `stats` uses the info string of the fence as-is; unmatched
+    // languages (null) are ignored. Returns {hits, matched, rules:
+    // [{from, to, count}]} in rule order.
+    function mappingSummary(stats, rules) {
+        var counts = {};
+        var list = Array.isArray(stats) ? stats : [];
+        for (var i = 0; i < list.length; i++) {
+            var item = list[i];
+            if (item && typeof item.lang === "string") {
+                var key = languageKey(item.lang);
+                counts[key] = (counts[key] || 0) + (item.count || 0);
+            }
+        }
+        var out = [];
+        var hits = 0;
+        var matched = 0;
+        var rulesList = Array.isArray(rules) ? rules : [];
+        for (var j = 0; j < rulesList.length; j++) {
+            var rule = rulesList[j];
+            var n = rule ? (counts[languageKey(rule.from)] || 0) : 0;
+            out.push({from: rule ? rule.from : "", to: rule ? rule.to : "", count: n});
+            if (n > 0) {
+                matched++;
+                hits += n;
+            }
+        }
+        return {hits: hits, matched: matched, rules: out};
+    }
+
+    // Textarea form of a mapping: one "from = to" line per rule.
+    function mappingToText(rules) {
+        return normalizeMapping(rules).map(function (rule) {
+            return rule.from + " = " + rule.to;
+        }).join("\n");
+    }
+
+    /* ------------------------------------------------------------------ */
     /* HTML escaping / entities                                            */
     /* ------------------------------------------------------------------ */
 
@@ -655,6 +822,15 @@
         isValidLanguage: isValidLanguage,
         formatMessage: formatMessage,
         isRenderLanguage: isRenderLanguage,
+        languageKey: languageKey,
+        normalizeMapping: normalizeMapping,
+        findMappingRule: findMappingRule,
+        mapLanguage: mapLanguage,
+        sameMapping: sameMapping,
+        parseMappingLine: parseMappingLine,
+        checkMappingDraft: checkMappingDraft,
+        mappingSummary: mappingSummary,
+        mappingToText: mappingToText,
         escapeHtml: escapeHtml,
         decodeEntities: decodeEntities,
         parseOpenTag: parseOpenTag,

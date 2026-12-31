@@ -7,11 +7,14 @@
  *   - top bar button  → current document
  *   - command         → current document (default hotkey ⌥⌘L)
  *
+ * Three modes in the dialog: fixed language, auto-detect, and a custom
+ * language map (rules persisted through `loadData` / `saveData`).
+ *
  * Every note change goes through kernel APIs (`/api/query/sql`,
  * `/api/block/getBlockDOMs`, `/api/block/batchUpdateBlock`).
  *
  * `scripts/build.mjs` bundles this file together with the local modules
- * (core, engine, targets, dialog-html, dialog, icons) into the root
+ * (core, detect, engine, targets, dialog-html, dialog, icons) into the root
  * `index.js` that SiYuan loads.
  */
 import {Plugin, Dialog, getActiveEditor, getAllEditor, showMessage, fetchSyncPost} from "siyuan";
@@ -29,6 +32,10 @@ export default class CodeBlockLangNormalizer extends Plugin {
         this._dialogCtrl = null;
         this._topBarButton = null;
         this._onDocTreeMenu = this._handleDocTreeMenu.bind(this);
+        // Custom language mapping, persisted with the plugin's own data file
+        // (`this.saveData("langMapping", rules)` / `this.loadData`).
+        this._mapping = [];
+        this._mappingSaveChain = Promise.resolve();
     }
 
     onload() {
@@ -37,6 +44,19 @@ export default class CodeBlockLangNormalizer extends Plugin {
             this.addIcons(ICONS_SPRITE);
         } catch (e) {
             console.error(`${this.name}: addIcons failed`, e);
+        }
+        try {
+            Promise.resolve(this.loadData("langMapping")).then((data) => {
+                if (this.disposed) {
+                    return;
+                }
+                var rules = Array.isArray(data) ? data : (data && Array.isArray(data.rules) ? data.rules : []);
+                this._mapping = core.normalizeMapping(rules);
+            }, (e) => {
+                console.error(`${this.name}: loadData(langMapping) failed`, e);
+            });
+        } catch (e) {
+            console.error(`${this.name}: loadData failed`, e);
         }
         try {
             this.addCommand({
@@ -118,6 +138,30 @@ export default class CodeBlockLangNormalizer extends Plugin {
         // Templates with ${…} are formatted by the caller; plain lookups
         // (t("key")) must return the raw string.
         return params ? core.formatMessage(text, params) : text;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* custom language mapping persistence                                 */
+    /* ------------------------------------------------------------------ */
+
+    // Persist the mapping rules; calls are serialized so the last write wins
+    // even when several saves are triggered quickly.
+    _saveMapping(rules) {
+        var normalized = core.normalizeMapping(rules);
+        this._mapping = normalized;
+        var self = this;
+        this._mappingSaveChain = this._mappingSaveChain.then(function () {
+            if (self.disposed) {
+                return;
+            }
+            return self.saveData("langMapping", normalized);
+        }, function () {
+            if (self.disposed) {
+                return;
+            }
+            return self.saveData("langMapping", normalized);
+        });
+        return this._mappingSaveChain;
     }
 
     /* ------------------------------------------------------------------ */
@@ -236,6 +280,10 @@ export default class CodeBlockLangNormalizer extends Plugin {
                 targets: targets,
                 listLanguages: listLanguages,
                 hljs: hljsLib,
+                mapping: this._mapping,
+                saveMapping: function (rules) {
+                    return self._saveMapping(rules);
+                },
                 readonly: readonly,
                 onClosed: function () {
                     self._dialogCtrl = null;

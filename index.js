@@ -1,5 +1,5 @@
 /*!
- * siyuan-codeblock-lang-normalizer v1.0.0
+ * siyuan-codeblock-lang-normalizer v1.1.0
  * GENERATED FILE — build from src/ with `node scripts/build.mjs`. Do not edit directly.
  */
 (function () {
@@ -105,6 +105,173 @@ __cbnDefine("cbn:core.js", function (module, exports, require) {
     function isRenderLanguage(lang) {
         // Lute compares the info string exactly (`language == langNoHighlight`).
         return RENDER_LANGUAGES.indexOf(lang) !== -1;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Custom language mapping (mode "mapped")                             */
+    /* ------------------------------------------------------------------ */
+
+    // A mapping rule is {from, to} (one source language → one target
+    // language). Rules are compared case-insensitively and stored in the
+    // exact spelling the user typed.
+
+    function languageKey(lang) {
+        return typeof lang === "string" ? lang.toLowerCase() : "";
+    }
+
+    // Coerce stored/imported data into [{from, to}]. Entries that are not
+    // objects with valid from/to strings, duplicates (first wins) and
+    // self-mappings are dropped.
+    function normalizeMapping(rules) {
+        var out = [];
+        if (!Array.isArray(rules)) {
+            return out;
+        }
+        var seen = {};
+        for (var i = 0; i < rules.length; i++) {
+            var rule = rules[i];
+            if (!rule || typeof rule !== "object") {
+                continue;
+            }
+            var from = typeof rule.from === "string" ? rule.from.trim() : "";
+            var to = typeof rule.to === "string" ? rule.to.trim() : "";
+            if (!from || !to || from.charAt(0) === "=") {
+                continue;
+            }
+            var key = languageKey(from);
+            if (seen[key] || key === languageKey(to)) {
+                continue;
+            }
+            seen[key] = true;
+            out.push({from: from, to: to});
+        }
+        return out;
+    }
+
+    // The rule that applies to `lang` (case-insensitive), or null.
+    function findMappingRule(rules, lang) {
+        var key = languageKey(lang);
+        if (!key || !Array.isArray(rules)) {
+            return null;
+        }
+        for (var i = 0; i < rules.length; i++) {
+            var rule = rules[i];
+            if (rule && languageKey(rule.from) === key) {
+                return rule;
+            }
+        }
+        return null;
+    }
+
+    // Target language for `lang` under a mapping, or null when no rule
+    // applies (the block is then left untouched).
+    function mapLanguage(rules, lang) {
+        var rule = findMappingRule(rules, lang);
+        return rule ? rule.to : null;
+    }
+
+    function sameMapping(a, b) {
+        var na = normalizeMapping(a);
+        var nb = normalizeMapping(b);
+        if (na.length !== nb.length) {
+            return false;
+        }
+        for (var i = 0; i < na.length; i++) {
+            if (na[i].from !== nb[i].from || na[i].to !== nb[i].to) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Parse one line of the textarea form. Returns
+    //   {empty:true} | {ok:true, from, to, self:boolean} | {ok:false, error:"format"|"invalidFrom"|"invalidTo"}
+    function parseMappingLine(line) {
+        var text = String(line == null ? "" : line).trim();
+        if (!text) {
+            return {empty: true};
+        }
+        var idx = text.indexOf("=");
+        if (idx === -1) {
+            return {ok: false, error: "format"};
+        }
+        var from = text.slice(0, idx).trim();
+        var to = text.slice(idx + 1).trim();
+        if (!from || !to) {
+            return {ok: false, error: "format"};
+        }
+        if (!isValidLanguage(from)) {
+            return {ok: false, error: "invalidFrom"};
+        }
+        if (!isValidLanguage(to)) {
+            return {ok: false, error: "invalidTo"};
+        }
+        return {ok: true, from: from, to: to, self: languageKey(from) === languageKey(to)};
+    }
+
+    // Validate the textarea form. `linesOf(text)` is optional and only used
+    // to report the 1-based line number of the first error.
+    // Returns {ok:true, rules} or {ok:false, line, error}.
+    function checkMappingDraft(text, linesOf) {
+        var lines = typeof linesOf === "function" ? linesOf(text) : String(text == null ? "" : text).split(/\r\n|\r|\n/);
+        var rules = [];
+        var seen = {};
+        for (var i = 0; i < lines.length; i++) {
+            var parsed = parseMappingLine(lines[i]);
+            if (parsed.empty) {
+                continue;
+            }
+            if (!parsed.ok) {
+                return {ok: false, line: i + 1, error: parsed.error};
+            }
+            if (parsed.self) {
+                return {ok: false, line: i + 1, error: "self"};
+            }
+            var key = languageKey(parsed.from);
+            if (seen[key]) {
+                return {ok: false, line: i + 1, error: "duplicate", key: parsed.from};
+            }
+            seen[key] = true;
+            rules.push({from: parsed.from, to: parsed.to});
+        }
+        return {ok: true, rules: rules};
+    }
+
+    // Count how many blocks of `stats` ([{lang, count}]) each rule would
+    // rewrite. `stats` uses the info string of the fence as-is; unmatched
+    // languages (null) are ignored. Returns {hits, matched, rules:
+    // [{from, to, count}]} in rule order.
+    function mappingSummary(stats, rules) {
+        var counts = {};
+        var list = Array.isArray(stats) ? stats : [];
+        for (var i = 0; i < list.length; i++) {
+            var item = list[i];
+            if (item && typeof item.lang === "string") {
+                var key = languageKey(item.lang);
+                counts[key] = (counts[key] || 0) + (item.count || 0);
+            }
+        }
+        var out = [];
+        var hits = 0;
+        var matched = 0;
+        var rulesList = Array.isArray(rules) ? rules : [];
+        for (var j = 0; j < rulesList.length; j++) {
+            var rule = rulesList[j];
+            var n = rule ? (counts[languageKey(rule.from)] || 0) : 0;
+            out.push({from: rule ? rule.from : "", to: rule ? rule.to : "", count: n});
+            if (n > 0) {
+                matched++;
+                hits += n;
+            }
+        }
+        return {hits: hits, matched: matched, rules: out};
+    }
+
+    // Textarea form of a mapping: one "from = to" line per rule.
+    function mappingToText(rules) {
+        return normalizeMapping(rules).map(function (rule) {
+            return rule.from + " = " + rule.to;
+        }).join("\n");
     }
 
     /* ------------------------------------------------------------------ */
@@ -687,6 +854,15 @@ __cbnDefine("cbn:core.js", function (module, exports, require) {
         isValidLanguage: isValidLanguage,
         formatMessage: formatMessage,
         isRenderLanguage: isRenderLanguage,
+        languageKey: languageKey,
+        normalizeMapping: normalizeMapping,
+        findMappingRule: findMappingRule,
+        mapLanguage: mapLanguage,
+        sameMapping: sameMapping,
+        parseMappingLine: parseMappingLine,
+        checkMappingDraft: checkMappingDraft,
+        mappingSummary: mappingSummary,
+        mappingToText: mappingToText,
         escapeHtml: escapeHtml,
         decodeEntities: decodeEntities,
         parseOpenTag: parseOpenTag,
@@ -2642,14 +2818,20 @@ __cbnDefine("cbn:engine.js", function (module, exports, require) {
     }
 
     /**
-     * Set code block languages. Two modes:
+     * Set code block languages. Three modes:
      *   - fixed:  `lang` is a language string; every block becomes `lang`.
      *   - auto:   `lang` is a function `(dom, row) → language`, called after the
      *             DOM is read; each block gets its own language, and blocks the
      *             function maps to "" are left untouched and counted as
      *             "undetermined".
+     *   - mapped: `hooks.mode === "mapped"` with a function
+     *             `(dom, row) → language | null`; `null` (or "") means "no
+     *             mapping rule applies": the block is left untouched and
+     *             counted as "skipped". A DOM that cannot be parsed is a
+     *             "parse" failure, and a mapped language equal to the current
+     *             one is an ordinary skip (changeCodeBlockLanguage decides).
      * `blocks`: rows from the blocks table ({id, root_id, ...}), order preserved.
-     * `hooks`: {isAlive(): boolean, onProgress({stage,total,processed,updated,skipped,failed,undetermined}), batchSize}
+     * `hooks`: {isAlive(): boolean, mode?: "mapped"|"auto"|"fixed", onProgress({stage,mode,total,processed,updated,skipped,failed,undetermined}), batchSize}
      * Resolves to a summary:
      *   {mode, lang, total, updated, skipped, undetermined, failed, pending,
      *    updatedByLanguage: [{lang,count}], failures, failuresTotal, failedIds,
@@ -2662,9 +2844,14 @@ __cbnDefine("cbn:engine.js", function (module, exports, require) {
         var alive = function () {
             return typeof hooks.isAlive !== "function" || !!hooks.isAlive();
         };
-        var auto = typeof lang === "function";
-        var fixedLang = auto ? "" : lang;
-        if (!auto && !core.isValidLanguage(fixedLang)) {
+        var fn = typeof lang === "function";
+        var mapped = fn && hooks.mode === "mapped";
+        var auto = fn && !mapped;
+        var fixedLang = fn ? "" : lang;
+        if (hooks.mode === "mapped" && !fn) {
+            return Promise.resolve(null);
+        }
+        if (!fn && !core.isValidLanguage(fixedLang)) {
             return Promise.resolve(null);
         }
 
@@ -2682,8 +2869,8 @@ __cbnDefine("cbn:engine.js", function (module, exports, require) {
         });
 
         var summary = {
-            mode: auto ? "auto" : "fixed",
-            lang: auto ? "" : fixedLang,
+            mode: mapped ? "mapped" : (auto ? "auto" : "fixed"),
+            lang: fn ? "" : fixedLang,
             total: entries.length,
             updated: 0,
             skipped: 0,
@@ -2719,6 +2906,7 @@ __cbnDefine("cbn:engine.js", function (module, exports, require) {
                 try {
                     hooks.onProgress({
                         stage: stage,
+                        mode: summary.mode,
                         total: summary.total,
                         processed: processed(),
                         updated: summary.updated,
@@ -2777,7 +2965,30 @@ __cbnDefine("cbn:engine.js", function (module, exports, require) {
                     }
                     var dom = fetched.doms[entry.id];
                     var target = fixedLang;
-                    if (auto) {
+                    if (mapped) {
+                        // A DOM we cannot parse is a failure; a well-formed
+                        // block no rule applies to is simply left alone.
+                        var parsedDom = core.parseCodeBlockDOM(dom);
+                        if (!parsedDom.ok) {
+                            markFailure(entry, "", "parse");
+                            continue;
+                        }
+                        try {
+                            target = lang(dom, entry.row, parsedDom.lang);
+                        } catch (e) {
+                            target = null;
+                        }
+                        if (target === null || target === undefined || target === "") {
+                            summary.skipped++;
+                            settled[entry.id] = true;
+                            continue;
+                        }
+                        if (typeof target !== "string" || !core.isValidLanguage(target)) {
+                            // a broken mapping never produces a bogus write
+                            markFailure(entry, "", "parse");
+                            continue;
+                        }
+                    } else if (auto) {
                         // A DOM we cannot parse is a failure; only a well-formed
                         // block the detector leaves alone is "undetermined".
                         if (!core.parseCodeBlockDOM(dom).ok) {
@@ -3372,7 +3583,17 @@ __cbnDefine("cbn:icons.js", function (module, exports, require) {
         symbol("iconCbnWand",
             "<path d=\"m4.5 19.5 10-10\"/>" +
             "<path d=\"m12.4 7.6 1.6-1.6a1.6 1.6 0 0 1 2.3 0l1.7 1.7a1.6 1.6 0 0 1 0 2.3l-1.6 1.6z\"/>" +
-            "<path d=\"M17.5 3.5v2M20.5 6.5h-2M20 12.5v1.6M13 3.5v1.6\"/>")
+            "<path d=\"M17.5 3.5v2M20.5 6.5h-2M20 12.5v1.6M13 3.5v1.6\"/>"),
+        // Two linked nodes: "language mapping".
+        symbol("iconCbnMap",
+            "<circle cx=\"5.5\" cy=\"6.5\" r=\"2.2\"/>" +
+            "<circle cx=\"18.5\" cy=\"17.5\" r=\"2.2\"/>" +
+            "<path d=\"M7.7 8.2c3.2 2.6 6.6 1.6 8.6 4.2\"/>" +
+            "<path d=\"m13.6 11.2 3 .9-.5-3.1\"/>"),
+        // Plus.
+        symbol("iconCbnPlus",
+            "<path d=\"M12 5v14\"/>" +
+            "<path d=\"M5 12h14\"/>")
     ].join("");
 
     return {
@@ -3382,7 +3603,7 @@ __cbnDefine("cbn:icons.js", function (module, exports, require) {
             "iconCbLang", "iconCbnNotebook", "iconCbnDoc", "iconCbnDocs", "iconCbnFolder", "iconCbnSearch",
             "iconCbnCheck", "iconCbnClose", "iconCbnChevronRight", "iconCbnChevronDown", "iconCbnAlert",
             "iconCbnInfo", "iconCbnSparkle", "iconCbnTree", "iconCbnClock", "iconCbnArrowRight", "iconCbnLock",
-            "iconCbnWand"
+            "iconCbnWand", "iconCbnMap", "iconCbnPlus"
         ]
     };
 });
@@ -3523,16 +3744,23 @@ __cbnDefine("cbn:dialog-html.js", function (module, exports, require) {
         return "<span class=\"cbn-selection__tag cbn-selection__tag--auto\">" + svg("iconCbnWand") + "<span>" + esc(t("modeAuto")) + "</span></span>";
     }
 
-    /* ---------------- mode switch (fixed language / auto-detect) ---------------- */
+    function mapSelectionHtml(t, ruleCount) {
+        var text = ruleCount > 0 ? core.formatMessage(t("mapRuleCount"), {count: ruleCount}) : t("mapNoRules");
+        return "<span class=\"cbn-selection__tag cbn-selection__tag--auto\">" + svg("iconCbnMap") + "<span>" + esc(text) + "</span></span>";
+    }
+
+    /* ---------------- mode switch (fixed language / auto-detect / language map) ---------------- */
 
     function modeSwitchHtml(mode, autoAvailable, t) {
-        var auto = mode === "auto";
-        var fixedBtn = "<button type=\"button\" class=\"cbn-mode__btn" + (auto ? "" : " cbn-mode__btn--active") + "\" data-mode=\"fixed\" role=\"tab\" aria-selected=\"" + (auto ? "false" : "true") + "\">" +
+        var m = mode === "auto" ? "auto" : (mode === "mapped" ? "mapped" : "fixed");
+        var fixedBtn = "<button type=\"button\" class=\"cbn-mode__btn" + (m === "fixed" ? " cbn-mode__btn--active" : "") + "\" data-mode=\"fixed\" role=\"tab\" aria-selected=\"" + (m === "fixed" ? "true" : "false") + "\">" +
             svg("iconCbLang") + "<span>" + esc(t("modeFixed")) + "</span></button>";
-        var autoBtn = "<button type=\"button\" class=\"cbn-mode__btn" + (auto ? " cbn-mode__btn--active" : "") + "\" data-mode=\"auto\" role=\"tab\" aria-selected=\"" + (auto ? "true" : "false") + "\"" +
+        var autoBtn = "<button type=\"button\" class=\"cbn-mode__btn" + (m === "auto" ? " cbn-mode__btn--active" : "") + "\" data-mode=\"auto\" role=\"tab\" aria-selected=\"" + (m === "auto" ? "true" : "false") + "\"" +
             (autoAvailable ? "" : " disabled title=\"" + esc(t("autoUnavailable")) + "\"") + ">" +
             svg("iconCbnWand") + "<span>" + esc(t("modeAuto")) + "</span></button>";
-        return "<div class=\"cbn-mode\" data-role=\"modes\" role=\"tablist\" aria-label=\"" + esc(t("targetLanguage")) + "\">" + fixedBtn + autoBtn + "</div>";
+        var mapBtn = "<button type=\"button\" class=\"cbn-mode__btn" + (m === "mapped" ? " cbn-mode__btn--active" : "") + "\" data-mode=\"mapped\" role=\"tab\" aria-selected=\"" + (m === "mapped" ? "true" : "false") + "\">" +
+            svg("iconCbnMap") + "<span>" + esc(t("modeMapped")) + "</span></button>";
+        return "<div class=\"cbn-mode cbn-mode--3\" data-role=\"modes\" role=\"tablist\" aria-label=\"" + esc(t("targetLanguage")) + "\">" + fixedBtn + autoBtn + mapBtn + "</div>";
     }
 
     function autoPanelHtml(autoAvailable, t) {
@@ -3546,6 +3774,54 @@ __cbnDefine("cbn:dialog-html.js", function (module, exports, require) {
             "<div class=\"cbn-auto__body\"><div class=\"cbn-auto__title\">" + esc(t("autoTitle")) + "</div>" +
             "<div class=\"cbn-auto__text\">" + esc(t("autoText")) + "</div></div></div>" +
             "<ul class=\"cbn-auto__points\">" + points + "</ul>";
+    }
+
+    /* ---------------- language map panel ---------------- */
+
+    // Dynamic part of the map panel (everything below the textarea), so the
+    // textarea itself is never re-created while the user types.
+    // `model`: {errorText (already localized, "" when valid), savedDirty, savedFailed,
+    //           hits, rules: [{from, to, count}]}
+    function mapDynHtml(model, t) {
+        var rules = model.rules || [];
+        var errText = typeof model.errorText === "string" ? model.errorText : "";
+        var html = "<div class=\"cbn-map__status\">";
+        if (errText) {
+            html += "<span class=\"cbn-map__error\" data-role=\"maperr\">" + svg("iconCbnAlert") + "<span>" + esc(errText) + "</span></span>";
+        } else if (model.savedFailed) {
+            html += "<span class=\"cbn-map__error\" data-role=\"maperr\">" + svg("iconCbnAlert") + "<span>" + esc(t("mapSaveFailed")) + "</span></span>";
+        } else if (model.savedDirty) {
+            html += "<span class=\"cbn-map__dirty\" data-role=\"mapdirty\">" + esc(t("mapUnsaved")) + "</span>";
+        } else if (rules.length) {
+            html += "<span class=\"cbn-map__saved\" data-role=\"mapsaved\">" + svg("iconCbnCheck") + "<span>" + esc(t("mapSaved")) + "</span></span>";
+        }
+        html += "</div>";
+        var hasMatch = (model.hits || 0) > 0;
+        if (!errText && rules.length) {
+            html += "<div class=\"cbn-map__summary\" data-role=\"mapsummary\">" + esc(core.formatMessage(hasMatch ? t("mapSummary") : t("mapSummaryNone"), {hits: model.hits || 0, count: rules.length})) + "</div>";
+            html += "<div class=\"cbn-chips cbn-map__rules\" data-role=\"maprules\">";
+            rules.forEach(function (r) {
+                html += "<span class=\"cbn-chip cbn-chip--stat cbn-chip--map" + (r.count > 0 ? "" : " cbn-chip--none") + "\">" +
+                    "<span class=\"cbn-chip__text\">" + esc(r.from) + "</span>" + svg("iconCbnArrowRight", "cbn-map__arrow") +
+                    "<span class=\"cbn-chip__text\">" + esc(r.to) + "</span><span class=\"cbn-chip__count\">" + r.count + "</span></span>";
+            });
+            html += "</div>";
+        } else if (!errText) {
+            html += "<div class=\"cbn-map__empty\" data-role=\"mapsummary\">" + svg("iconCbnInfo") + "<span>" + esc(t("mapEmptyHint")) + "</span></div>";
+        }
+        return html;
+    }
+
+    // Full map panel. `model`: mapDynHtml model + {draft, disabled}
+    function mapPanelHtml(model, t) {
+        var draft = typeof model.draft === "string" ? model.draft : "";
+        return "<div class=\"cbn-map__head\">" + svg("iconCbnMap", "cbn-map__icon") +
+            "<div class=\"cbn-map__body\"><div class=\"cbn-map__title\">" + esc(t("mapTitle")) + "</div>" +
+            "<div class=\"cbn-map__text\">" + esc(t("mapText")) + "</div></div></div>" +
+            "<textarea class=\"cbn-map__input\" data-role=\"mapinput\" rows=\"5\" spellcheck=\"false\" autocomplete=\"off\" wrap=\"off\"" +
+            (model.disabled ? " disabled" : "") +
+            " aria-label=\"" + esc(t("mapTitle")) + "\" placeholder=\"" + esc(t("mapPlaceholder")) + "\">" + esc(draft) + "</textarea>" +
+            "<div class=\"cbn-map__dyn\" data-role=\"mapdyn\">" + mapDynHtml(model, t) + "</div>";
     }
 
     /* ---------------- body states ---------------- */
@@ -3573,19 +3849,20 @@ __cbnDefine("cbn:dialog-html.js", function (module, exports, require) {
             return html;
         }
         // ready: stats + picker
+        var mode = model.mode === "auto" ? "auto" : (model.mode === "mapped" ? "mapped" : "fixed");
+        var autoAvailable = model.autoAvailable !== false;
+        var selection = mode === "auto" ? autoSelectionHtml(t) : (mode === "mapped" ? mapSelectionHtml(t, model.ruleCount || 0) : selectionHtml(model.selected, t));
         html += "<div class=\"cbn-section\">" +
             "<div class=\"cbn-section__head\"><span class=\"cbn-section__title\">" + esc(t("statsTitle")) + "</span>" +
             "<span class=\"cbn-section__meta\">" + esc(core.formatMessage(t("blocksCount"), {count: model.total})) + "</span></div>" +
-            "<div class=\"cbn-chips cbn-chips--stats\" data-role=\"stats\">" + statChips(model.stats, model.mode === "auto" ? "" : model.selected, t, model.mode !== "auto") + "</div>" +
-            "<div class=\"cbn-render-note\" data-role=\"rendernote\"" + (model.mode !== "auto" && core.isRenderLanguage(model.selected) ? "" : " hidden") + ">" + (model.mode === "auto" ? "" : renderNoteHtml(model.selected, t)) + "</div>" +
+            "<div class=\"cbn-chips cbn-chips--stats\" data-role=\"stats\">" + statChips(model.stats, mode === "fixed" ? model.selected : "", t, mode === "fixed") + "</div>" +
+            "<div class=\"cbn-render-note\" data-role=\"rendernote\"" + (mode === "fixed" && core.isRenderLanguage(model.selected) ? "" : " hidden") + ">" + (mode === "fixed" ? renderNoteHtml(model.selected, t) : "") + "</div>" +
             "</div>";
-        var mode = model.mode === "auto" ? "auto" : "fixed";
-        var autoAvailable = model.autoAvailable !== false;
         html += "<div class=\"cbn-section\">" +
             "<div class=\"cbn-section__head\"><span class=\"cbn-section__title\">" + esc(t("targetLanguage")) + "</span>" +
-            "<span class=\"cbn-selection\" data-role=\"selection\">" + (mode === "auto" ? autoSelectionHtml(t) : selectionHtml(model.selected, t)) + "</span></div>" +
+            "<span class=\"cbn-selection\" data-role=\"selection\">" + selection + "</span></div>" +
             modeSwitchHtml(mode, autoAvailable, t) +
-            "<div class=\"cbn-fixed-panel\" data-role=\"fixedpanel\"" + (mode === "auto" ? " hidden" : "") + ">" +
+            "<div class=\"cbn-fixed-panel\" data-role=\"fixedpanel\"" + (mode === "fixed" ? "" : " hidden") + ">" +
             "<div class=\"cbn-search\">" + svg("iconCbnSearch", "cbn-search__icon") +
             "<input type=\"text\" class=\"cbn-search__input\" data-role=\"search\" spellcheck=\"false\" autocomplete=\"off\" " +
             "placeholder=\"" + esc(t("searchPlaceholder")) + "\" aria-label=\"" + esc(t("searchPlaceholder")) + "\">" +
@@ -3593,6 +3870,7 @@ __cbnDefine("cbn:dialog-html.js", function (module, exports, require) {
             "<div class=\"cbn-picker\" data-role=\"picker\" role=\"listbox\">" + model.pickerHtml + "</div>" +
             "</div>" +
             "<div class=\"cbn-auto-panel\" data-role=\"autopanel\"" + (mode === "auto" ? "" : " hidden") + ">" + autoPanelHtml(autoAvailable, t) + "</div>" +
+            "<div class=\"cbn-map-panel\" data-role=\"mappanel\"" + (mode === "mapped" ? "" : " hidden") + ">" + mapPanelHtml(model.mapModel || {}, t) + "</div>" +
             "</div>";
         return html;
     }
@@ -3617,6 +3895,7 @@ __cbnDefine("cbn:dialog-html.js", function (module, exports, require) {
 
     function resultHtml(summary, titleOf, elapsedMs, t) {
         var auto = summary.mode === "auto";
+        var mapped = summary.mode === "mapped";
         var ok = summary.failed === 0 && summary.pending === 0 && !summary.networkFailed;
         var undetermined = summary.undetermined || 0;
         var allSame = summary.updated === 0 && summary.skipped > 0 && undetermined === 0 && ok;
@@ -3632,9 +3911,23 @@ __cbnDefine("cbn:dialog-html.js", function (module, exports, require) {
                 "<div class=\"cbn-message__text\">" + esc(t("errorNetwork")) + "</div></div></div>";
         }
         if (allSame) {
-            html += "<div class=\"cbn-result__note\">" + esc(auto ? t("autoNothingToChange") : core.formatMessage(t("alreadyTarget"), {lang: summary.lang})) + "</div>";
+            var sameNote = auto ? t("autoNothingToChange") : (mapped ? t("mapNothingToChange") : core.formatMessage(t("alreadyTarget"), {lang: summary.lang}));
+            html += "<div class=\"cbn-result__note\">" + esc(sameNote) + "</div>";
         }
-        if (auto) {
+        if (mapped) {
+            html += "<div class=\"cbn-metrics\">" +
+                "<div class=\"cbn-metric cbn-metric--ok\">" + svg("iconCbnCheck") + "<div class=\"cbn-metric__value\">" + summary.updated + "</div><div class=\"cbn-metric__label\">" + esc(t("resultUpdated")) + "</div></div>" +
+                "<div class=\"cbn-metric cbn-metric--muted\">" + svg("iconCbnArrowRight") + "<div class=\"cbn-metric__value\">" + summary.skipped + "</div><div class=\"cbn-metric__label\">" + esc(t("resultSkippedMap")) + "</div></div>" +
+                "<div class=\"cbn-metric" + (summary.failed ? " cbn-metric--bad" : " cbn-metric--muted") + "\">" + svg("iconCbnAlert") + "<div class=\"cbn-metric__value\">" + summary.failed + "</div><div class=\"cbn-metric__label\">" + esc(t("resultFailedCount")) + "</div></div>" +
+                "</div>";
+            if (summary.updatedByLanguage && summary.updatedByLanguage.length) {
+                html += "<div class=\"cbn-dist\"><div class=\"cbn-group__title\">" + esc(t("autoDistTitle")) + "</div><div class=\"cbn-chips cbn-dist__chips\">";
+                summary.updatedByLanguage.forEach(function (item) {
+                    html += "<span class=\"cbn-chip cbn-chip--stat cbn-chip--dist\">" + svg("iconCbLang") + "<span class=\"cbn-chip__text\">" + esc(item.lang) + "</span><span class=\"cbn-chip__count\">" + item.count + "</span></span>";
+                });
+                html += "</div></div>";
+            }
+        } else if (auto) {
             html += "<div class=\"cbn-metrics cbn-metrics--4\">" +
                 "<div class=\"cbn-metric cbn-metric--ok\">" + svg("iconCbnCheck") + "<div class=\"cbn-metric__value\">" + summary.updated + "</div><div class=\"cbn-metric__label\">" + esc(t("resultUpdated")) + "</div></div>" +
                 "<div class=\"cbn-metric cbn-metric--muted\">" + svg("iconCbnArrowRight") + "<div class=\"cbn-metric__value\">" + summary.skipped + "</div><div class=\"cbn-metric__label\">" + esc(t("resultSkippedAuto")) + "</div></div>" +
@@ -3686,6 +3979,9 @@ __cbnDefine("cbn:dialog-html.js", function (module, exports, require) {
         autoSelectionHtml: autoSelectionHtml,
         modeSwitchHtml: modeSwitchHtml,
         autoPanelHtml: autoPanelHtml,
+        mapPanelHtml: mapPanelHtml,
+        mapDynHtml: mapDynHtml,
+        mapSelectionHtml: mapSelectionHtml,
         renderNoteHtml: renderNoteHtml,
         bodyHtml: bodyHtml,
         resultHtml: resultHtml,
@@ -3767,6 +4063,8 @@ __cbnDefine("cbn:dialog.js", function (module, exports, require) {
      *   targets: {notebookIds, docs, skipped},
      *   listLanguages?: string[],       // window.hljs.listLanguages()
      *   hljs?: object,                  // window.hljs (enables auto-detect)
+     *   mapping?: [{from, to}],         // saved custom language mapping
+     *   saveMapping?: (rules) => Promise, // persists the mapping (optional)
      *   readonly?: boolean,
      *   onClosed?: () => void
      * }
@@ -3774,6 +4072,7 @@ __cbnDefine("cbn:dialog.js", function (module, exports, require) {
      */
     function openDialog(opts) {
         var t = opts.t;
+        var savedMapping = core.normalizeMapping(opts.mapping);
         var ctrl = {
             disposed: false,
             busy: false,
@@ -3792,6 +4091,18 @@ __cbnDefine("cbn:dialog.js", function (module, exports, require) {
             hljs: opts.hljs && typeof opts.hljs.highlight === "function" && typeof opts.hljs.getLanguage === "function" ? opts.hljs : null,
             lists: targets.buildLanguageList(opts.listLanguages || []),
             readonly: !!opts.readonly,
+            // language map (mode "mapped"): `mapping` is what is saved,
+            // `mapText` the textarea draft, `mapDraft` its validation result.
+            mapping: savedMapping,
+            mapText: core.mappingToText(savedMapping),
+            mapDraft: {ok: true, rules: savedMapping.slice()},
+            mapSummary: null,
+            mapPreview: null,
+            mapDirty: false,
+            mapSaveFailed: false,
+            mapSaveTimer: null,
+            mapSaveSeq: 0,
+            saveMapping: typeof opts.saveMapping === "function" ? opts.saveMapping : null,
             model: {notebooks: [], docs: [], moreCount: 0, docsCount: 0, total: 0, stats: []},
             refs: null,
             refsProgress: null,
@@ -3958,10 +4269,22 @@ __cbnDefine("cbn:dialog.js", function (module, exports, require) {
                 cLabel = t("close");
             } else if (ctrl.state === "ready") {
                 var auto = ctrl.mode === "auto";
-                pLabel = auto ? t("startAuto") : t("start");
+                var mapped = ctrl.mode === "mapped";
+                pLabel = auto ? t("startAuto") : (mapped ? t("startMapped") : t("start"));
                 if (auto) {
                     pDisabled = ctrl.readonly || !ctrl.hljs;
                     hint = pDisabled && !ctrl.readonly ? t("autoUnavailable") : "";
+                } else if (mapped) {
+                    var mapReady = ctrl.mapDraft.ok && ctrl.mapDraft.rules.length > 0;
+                    var noMatch = mapReady && mapHits() === 0;
+                    pDisabled = ctrl.readonly || !mapReady || noMatch;
+                    if (!ctrl.readonly && !mapReady) {
+                        hint = ctrl.mapDraft.ok ? t("mapNeedRules") : ctrl.mapErrorText || "";
+                    } else if (!ctrl.readonly && noMatch) {
+                        hint = t("mapNoMatch");
+                    } else {
+                        hint = "";
+                    }
                 } else {
                     pDisabled = ctrl.readonly || !ctrl.selected || !core.isValidLanguage(ctrl.selected);
                     hint = pDisabled && !ctrl.readonly ? t("pickLanguageHint") : "";
@@ -4003,6 +4326,9 @@ __cbnDefine("cbn:dialog.js", function (module, exports, require) {
             }
             if (p.undetermined !== undefined) {
                 return core.formatMessage(t("progressCountsAuto"), {updated: p.updated, skipped: p.skipped, undetermined: p.undetermined, failed: p.failed});
+            }
+            if (p.mode === "mapped") {
+                return core.formatMessage(t("progressCountsMap"), {updated: p.updated, skipped: p.skipped, failed: p.failed});
             }
             return core.formatMessage(t("progressCounts"), {updated: p.updated, skipped: p.skipped, failed: p.failed});
         }
@@ -4047,43 +4373,190 @@ __cbnDefine("cbn:dialog.js", function (module, exports, require) {
                 return;
             }
             var auto = ctrl.mode === "auto";
+            var mapped = ctrl.mode === "mapped";
+            var fixed = !auto && !mapped;
             if (refs.fixedpanel) {
-                setHidden(refs.fixedpanel, auto);
+                setHidden(refs.fixedpanel, !fixed);
             }
             if (refs.autopanel) {
                 setHidden(refs.autopanel, !auto);
             }
+            if (refs.mappanel) {
+                setHidden(refs.mappanel, !mapped);
+            }
             if (refs.modes) {
                 var btns = refs.modes.querySelectorAll ? refs.modes.querySelectorAll("[data-mode]") : [];
                 Array.prototype.forEach.call(btns, function (btn) {
-                    var on = (btn.getAttribute("data-mode") === "auto") === auto;
+                    var on = btn.getAttribute("data-mode") === ctrl.mode;
                     btn.classList.toggle("cbn-mode__btn--active", on);
                     btn.setAttribute("aria-selected", on ? "true" : "false");
                 });
             }
             if (refs.selection) {
-                refs.selection.innerHTML = auto ? html.autoSelectionHtml(t) : html.selectionHtml(ctrl.selected, t);
+                refs.selection.innerHTML = auto ? html.autoSelectionHtml(t)
+                    : (mapped ? html.mapSelectionHtml(t, ctrl.mapDraft.ok ? ctrl.mapDraft.rules.length : 0) : html.selectionHtml(ctrl.selected, t));
             }
             if (refs.stats) {
                 // stats chips only offer a pick action in fixed mode
-                refs.stats.innerHTML = html.statChips(ctrl.data ? ctrl.data.stats : [], auto ? "" : ctrl.selected, t, !auto);
+                refs.stats.innerHTML = html.statChips(ctrl.data ? ctrl.data.stats : [], fixed ? ctrl.selected : "", t, fixed);
                 Array.prototype.forEach.call(refs.stats.querySelectorAll("[data-lang-pick]"), function (chip) {
-                    if (auto) {
+                    if (!fixed) {
                         chip.removeAttribute("data-lang-pick");
                     }
                 });
             }
             if (refs.rendernote) {
-                refs.rendernote.innerHTML = auto ? "" : html.renderNoteHtml(ctrl.selected, t);
-                setHidden(refs.rendernote, auto || !core.isRenderLanguage(ctrl.selected));
+                refs.rendernote.innerHTML = fixed ? html.renderNoteHtml(ctrl.selected, t) : "";
+                setHidden(refs.rendernote, !fixed || !core.isRenderLanguage(ctrl.selected));
             }
+        }
+
+        /* ---------------- language map ---------------- */
+
+        // Localized text of the draft's validation error ("" when valid).
+        function mapErrorTextOf(draft) {
+            if (!draft || draft.ok) {
+                return "";
+            }
+            var key = "mapErr" + draft.error.charAt(0).toUpperCase() + draft.error.slice(1);
+            return core.formatMessage(t(key), {line: draft.line, key: draft.key || ""});
+        }
+
+        // Hit counts the run would use right now: the draft's preview while
+        // the draft is unsaved, the saved map's summary otherwise.
+        function mapHits() {
+            if (!ctrl.mapDraft.ok) {
+                return 0;
+            }
+            if (ctrl.mapDirty) {
+                return ctrl.mapPreview ? ctrl.mapPreview.hits : 0;
+            }
+            return ctrl.mapSummary ? ctrl.mapSummary.hits : 0;
+        }
+
+        // Model for html.mapDynHtml / html.mapPanelHtml.
+        function mapModel() {
+            ctrl.mapErrorText = ctrl.mapDraft.ok ? "" : mapErrorTextOf(ctrl.mapDraft);
+            var summary = ctrl.mapDraft.ok ? (ctrl.mapDirty ? ctrl.mapPreview : ctrl.mapSummary) : null;
+            return {
+                draft: ctrl.mapText,
+                errorText: ctrl.mapErrorText,
+                savedDirty: ctrl.mapDirty,
+                savedFailed: ctrl.mapSaveFailed,
+                hits: summary ? summary.hits : 0,
+                rules: summary ? summary.rules : []
+            };
+        }
+
+        // Validate the textarea draft, recompute the per-rule hit counts and
+        // refresh the map panel's dynamic part (the textarea is left alone).
+        function refreshMapDraft() {
+            var draft = core.checkMappingDraft(ctrl.mapText, function (text) {
+                return String(text).split("\n");
+            });
+            ctrl.mapDraft = draft;
+            ctrl.mapDirty = !draft.ok || !core.sameMapping(draft.rules, ctrl.mapping);
+            ctrl.mapPreview = null;
+            if (draft.ok) {
+                var stats = ctrl.data ? ctrl.data.stats : [];
+                if (ctrl.mapDirty) {
+                    ctrl.mapPreview = core.mappingSummary(stats, draft.rules);
+                } else {
+                    ctrl.mapSummary = core.mappingSummary(stats, draft.rules);
+                }
+            }
+            var refs = ctrl.refs;
+            if (refs && refs.mapdyn) {
+                refs.mapdyn.innerHTML = html.mapDynHtml(mapModel(), t);
+            }
+            if (refs && refs.mapinput) {
+                refs.mapinput.setAttribute("aria-invalid", draft.ok ? "false" : "true");
+            }
+            applyModePanel();
+            updateFooter();
+        }
+
+        // Save the draft (when valid and changed) through opts.saveMapping.
+        function persistMapping() {
+            if (ctrl.mapSaveTimer) {
+                clearTimeout(ctrl.mapSaveTimer);
+                ctrl.mapSaveTimer = null;
+            }
+            if (ctrl.readonly || ctrl.closing) {
+                return;
+            }
+            if (!ctrl.mapDraft.ok || !ctrl.mapDirty || !ctrl.saveMapping) {
+                return;
+            }
+            var rules = ctrl.mapDraft.rules.map(function (r) { return {from: r.from, to: r.to}; });
+            var seq = ++ctrl.mapSaveSeq;
+            var done = function (ok) {
+                if (ctrl.disposed || ctrl.closing || seq !== ctrl.mapSaveSeq) {
+                    return;
+                }
+                if (!ok) {
+                    ctrl.mapSaveFailed = true;
+                } else {
+                    ctrl.mapping = rules;
+                    ctrl.mapSaveFailed = false;
+                    ctrl.mapDirty = !core.sameMapping(ctrl.mapDraft.rules, ctrl.mapping);
+                    if (!ctrl.mapDirty) {
+                        ctrl.mapSummary = core.mappingSummary(ctrl.data ? ctrl.data.stats : [], ctrl.mapping);
+                        ctrl.mapPreview = null;
+                    }
+                }
+                var refs = ctrl.refs;
+                if (refs && refs.mapdyn) {
+                    refs.mapdyn.innerHTML = html.mapDynHtml(mapModel(), t);
+                }
+                applyModePanel();
+                updateFooter();
+            };
+            try {
+                Promise.resolve(ctrl.saveMapping(rules)).then(function () {
+                    done(true);
+                }, function () {
+                    done(false);
+                });
+            } catch (e) {
+                done(false);
+            }
+        }
+
+        function bindMapPanel() {
+            var refs = ctrl.refs;
+            if (!refs || !refs.mapinput) {
+                return;
+            }
+            on(refs.mapinput, "input", function () {
+                ctrl.mapText = refs.mapinput.value;
+                ctrl.mapSaveFailed = false;
+                refreshMapDraft();
+                if (ctrl.mapSaveTimer) {
+                    clearTimeout(ctrl.mapSaveTimer);
+                }
+                // debounce: validate live, save shortly after typing pauses;
+                // a valid draft is also saved when the run starts, the mode
+                // is left or the dialog closes (persistMapping).
+                if (ctrl.mapDraft.ok && ctrl.mapDirty) {
+                    ctrl.mapSaveTimer = setTimeout(function () {
+                        ctrl.mapSaveTimer = null;
+                        persistMapping();
+                    }, 1500);
+                }
+            });
+            on(refs.mapinput, "blur", function () {
+                if (ctrl.mapDraft.ok && ctrl.mapDirty) {
+                    persistMapping();
+                }
+            });
         }
 
         function setMode(mode) {
             if (ctrl.busy || ctrl.state !== "ready") {
                 return;
             }
-            if (mode !== "auto" && mode !== "fixed") {
+            if (mode !== "auto" && mode !== "fixed" && mode !== "mapped") {
                 return;
             }
             if (mode === "auto" && !ctrl.hljs) {
@@ -4092,6 +4565,10 @@ __cbnDefine("cbn:dialog.js", function (module, exports, require) {
             }
             if (ctrl.mode === mode) {
                 return;
+            }
+            // Leaving the map mode: a valid draft is saved right away.
+            if (ctrl.mode === "mapped" && ctrl.mapDraft.ok && ctrl.mapDirty) {
+                persistMapping();
             }
             ctrl.mode = mode;
             updateReady();
@@ -4120,6 +4597,12 @@ __cbnDefine("cbn:dialog.js", function (module, exports, require) {
             if (!refs) {
                 return;
             }
+            // Enter in the textarea must not submit the dialog.
+            on(refs.mappanel, "keydown", function (e) {
+                if (e.key === "Enter" && e.target && e.target.getAttribute && e.target.getAttribute("data-role") === "mapinput") {
+                    e.stopPropagation();
+                }
+            });
             on(refs.modes, "click", function (e) {
                 var btn = closestFrom(e.target, "[data-mode]");
                 if (!btn || btn.disabled) {
@@ -4197,13 +4680,23 @@ __cbnDefine("cbn:dialog.js", function (module, exports, require) {
         function renderReady() {
             var body = ctrl.el.body;
             var stats = ctrl.data ? ctrl.data.stats : [];
+            // Hit counts depend on the current scope; recompute them for the
+            // saved map (an unsaved draft keeps its own state).
+            if (ctrl.mapDraft.ok && !ctrl.mapDirty) {
+                ctrl.mapSummary = core.mappingSummary(stats, ctrl.mapping);
+            } else if (ctrl.mapDraft.ok) {
+                ctrl.mapPreview = core.mappingSummary(stats, ctrl.mapDraft.rules);
+            }
+            ctrl.mapErrorText = ctrl.mapDraft.ok ? "" : mapErrorTextOf(ctrl.mapDraft);
             body.innerHTML = html.bodyHtml("ready", {
                 total: ctrl.data ? ctrl.data.total : 0,
                 stats: stats,
                 selected: ctrl.selected,
                 mode: ctrl.mode,
                 autoAvailable: !!ctrl.hljs,
-                pickerHtml: pickerMarkup()
+                pickerHtml: pickerMarkup(),
+                ruleCount: ctrl.mapDraft.ok ? ctrl.mapDraft.rules.length : 0,
+                mapModel: mapModel()
             }, t);
             ctrl.refs = {
                 stats: q(body, "[data-role=\"stats\"]"),
@@ -4213,9 +4706,13 @@ __cbnDefine("cbn:dialog.js", function (module, exports, require) {
                 rendernote: q(body, "[data-role=\"rendernote\"]"),
                 modes: q(body, "[data-role=\"modes\"]"),
                 fixedpanel: q(body, "[data-role=\"fixedpanel\"]"),
-                autopanel: q(body, "[data-role=\"autopanel\"]")
+                autopanel: q(body, "[data-role=\"autopanel\"]"),
+                mappanel: q(body, "[data-role=\"mappanel\"]"),
+                mapinput: q(body, "[data-role=\"mapinput\"]"),
+                mapdyn: q(body, "[data-role=\"mapdyn\"]")
             };
             bindReady();
+            bindMapPanel();
             applyModePanel();
         }
 
@@ -4240,9 +4737,7 @@ __cbnDefine("cbn:dialog.js", function (module, exports, require) {
             if (r.fill && r.fill.style) {
                 r.fill.style.width = (p.total > 0 ? Math.min(100, Math.round((p.processed / p.total) * 100)) : 0) + "%";
             }
-            setText(r.counts, p.undetermined !== undefined
-                ? core.formatMessage(t("progressCountsAuto"), {updated: p.updated, skipped: p.skipped, undetermined: p.undetermined, failed: p.failed})
-                : core.formatMessage(t("progressCounts"), {updated: p.updated, skipped: p.skipped, failed: p.failed}));
+            setText(r.counts, progressCountsText(p));
             if (ctrl.el && ctrl.el.hint && !ctrl.hintFlash) {
                 setText(ctrl.el.hint, progressCountsText(p));
             }
@@ -4402,6 +4897,14 @@ __cbnDefine("cbn:dialog.js", function (module, exports, require) {
             return detect.targetForDOM(dom, ctrl.hljs);
         }
 
+        // Target language of one block in language-map mode. Called by the
+        // engine with the DOM string, the row and the block's current
+        // language; null leaves the block untouched (counted as skipped).
+        function mappedTarget(dom, row, current) {
+            var rules = ctrl.mapDraft && ctrl.mapDraft.ok ? ctrl.mapDraft.rules : ctrl.mapping;
+            return core.mapLanguage(rules, current);
+        }
+
         function startRun(blocks, modeOverride) {
             if (ctrl.busy || ctrl.disposed) {
                 return;
@@ -4409,10 +4912,15 @@ __cbnDefine("cbn:dialog.js", function (module, exports, require) {
             if (ctrl.state !== "ready" && ctrl.state !== "done") {
                 return;
             }
-            var mode = modeOverride === "auto" || modeOverride === "fixed" ? modeOverride : ctrl.mode;
+            var mode = modeOverride === "auto" || modeOverride === "fixed" || modeOverride === "mapped" ? modeOverride : ctrl.mode;
             var auto = mode === "auto";
+            var mapped = mode === "mapped";
             if (auto) {
                 if (!ctrl.hljs) {
+                    return;
+                }
+            } else if (mapped) {
+                if (!ctrl.mapDraft.ok || !ctrl.mapDraft.rules.length) {
                     return;
                 }
             } else if (!ctrl.selected || !core.isValidLanguage(ctrl.selected)) {
@@ -4424,17 +4932,21 @@ __cbnDefine("cbn:dialog.js", function (module, exports, require) {
             if (!list.length) {
                 return;
             }
+            if (mapped) {
+                // The rules about to run are the ones that should persist.
+                persistMapping();
+            }
             var token = ++ctrl.token;
             ctrl.busy = true;
             ctrl.state = "running";
             ctrl.hintFlash = null;
             ctrl.run = {
                 mode: mode,
-                lang: auto ? "" : ctrl.selected,
+                lang: auto || mapped ? "" : ctrl.selected,
                 start: Date.now(),
                 elapsed: 0,
                 summary: null,
-                progress: {stage: "reading", processed: 0, total: list.length, updated: 0, skipped: 0, failed: 0, undetermined: auto ? 0 : undefined}
+                progress: {stage: "reading", mode: mode, processed: 0, total: list.length, updated: 0, skipped: 0, failed: 0, undetermined: auto ? 0 : undefined}
             };
             renderTargetbar();
             renderNotices();
@@ -4443,13 +4955,17 @@ __cbnDefine("cbn:dialog.js", function (module, exports, require) {
             var alive = function () {
                 return !ctrl.disposed && !ctrl.closing && token === ctrl.token;
             };
-            var target = auto ? autoTarget : ctrl.selected;
+            var target = auto ? autoTarget : (mapped ? mappedTarget : ctrl.selected);
             engine.applyLanguage(opts.api, list, target, {
+                mode: mapped ? "mapped" : undefined,
                 batchSize: opts.batchSize,
                 isAlive: alive,
                 onProgress: function (p) {
                     if (!alive()) {
                         return;
+                    }
+                    if (mapped && p && p.mode === undefined) {
+                        p = Object.assign({}, p, {mode: "mapped"});
                     }
                     ctrl.run.progress = p;
                     updateProgress(p);
@@ -4525,6 +5041,9 @@ __cbnDefine("cbn:dialog.js", function (module, exports, require) {
                 flashHint(t("busyCloseHint"));
                 return;
             }
+            if (ctrl.mapDraft && ctrl.mapDraft.ok && ctrl.mapDirty) {
+                persistMapping();
+            }
             // stop any late response from touching the closing dialog
             ctrl.closing = true;
             ctrl.token++;
@@ -4542,6 +5061,10 @@ __cbnDefine("cbn:dialog.js", function (module, exports, require) {
             if (ctrl.hintTimer) {
                 clearTimeout(ctrl.hintTimer);
                 ctrl.hintTimer = null;
+            }
+            if (ctrl.mapSaveTimer) {
+                clearTimeout(ctrl.mapSaveTimer);
+                ctrl.mapSaveTimer = null;
             }
             ctrl.refs = null;
             ctrl.refsProgress = null;
@@ -4686,7 +5209,30 @@ module.exports = {
     "resultUndeterminedNote": "${count} code blocks could not be identified and were left unchanged.",
     "autoNothingToChange": "Every code block already uses its best-matching language.",
     "progressCountsAuto": "Updated ${updated} · Skipped ${skipped} · Undetermined ${undetermined} · Failed ${failed}",
-    "autoDistTitle": "Languages applied"
+    "autoDistTitle": "Languages applied",
+    "modeMapped": "Language map",
+    "mapTitle": "Rewrite languages by mapping",
+    "mapText": "Source languages are looked up in the map: matching blocks switch to the mapped language, all others stay untouched. One rule per line as “source = target”; rules are kept in the plugin data and loaded next time.",
+    "mapPlaceholder": "One rule per line, e.g.\njs = javascript\nshell = bash",
+    "mapSummary": "${hits} code blocks match the map (${count} rules)",
+    "mapSummaryNone": "${count} rules, none of them matches a code block in scope",
+    "mapRuleCount": "${count} rules",
+    "mapNoRules": "No rules yet",
+    "mapEmptyHint": "No rules yet. Write one “source = target” rule per line above, e.g. js = javascript.",
+    "mapUnsaved": "Unsaved changes",
+    "mapSaved": "Saved",
+    "mapSaveFailed": "Could not save the map; changes apply to this dialog only.",
+    "mapErrFormat": "Line ${line}: expected “source = target”.",
+    "mapErrInvalidFrom": "Line ${line}: invalid source language name (letters, digits and _ + # . -, at most 32 characters).",
+    "mapErrInvalidTo": "Line ${line}: invalid target language name (letters, digits and _ + # . -, at most 32 characters).",
+    "mapErrSelf": "Line ${line}: source and target are the same, so the rule does nothing.",
+    "mapErrDuplicate": "Line ${line}: source “${key}” is already mapped, merge the rules.",
+    "startMapped": "Apply map",
+    "mapNeedRules": "Add mapping rules first",
+    "mapNoMatch": "No code blocks in scope match the mapping rules.",
+    "resultSkippedMap": "Not in map",
+    "mapNothingToChange": "Every mapped code block already has its target language.",
+    "progressCountsMap": "Updated ${updated} · Skipped ${skipped} · Failed ${failed}"
 };
 
 });
@@ -4701,11 +5247,14 @@ __cbnDefine("plugin", function (module, exports, require) {
  *   - top bar button  → current document
  *   - command         → current document (default hotkey ⌥⌘L)
  *
+ * Three modes in the dialog: fixed language, auto-detect, and a custom
+ * language map (rules persisted through `loadData` / `saveData`).
+ *
  * Every note change goes through kernel APIs (`/api/query/sql`,
  * `/api/block/getBlockDOMs`, `/api/block/batchUpdateBlock`).
  *
  * `scripts/build.mjs` bundles this file together with the local modules
- * (core, engine, targets, dialog-html, dialog, icons) into the root
+ * (core, detect, engine, targets, dialog-html, dialog, icons) into the root
  * `index.js` that SiYuan loads.
  */
 const {Plugin, Dialog, getActiveEditor, getAllEditor, showMessage, fetchSyncPost} = require("siyuan");
@@ -4722,6 +5271,10 @@ class CodeBlockLangNormalizer extends Plugin {
         this._dialogCtrl = null;
         this._topBarButton = null;
         this._onDocTreeMenu = this._handleDocTreeMenu.bind(this);
+        // Custom language mapping, persisted with the plugin's own data file
+        // (`this.saveData("langMapping", rules)` / `this.loadData`).
+        this._mapping = [];
+        this._mappingSaveChain = Promise.resolve();
     }
 
     onload() {
@@ -4730,6 +5283,19 @@ class CodeBlockLangNormalizer extends Plugin {
             this.addIcons(ICONS_SPRITE);
         } catch (e) {
             console.error(`${this.name}: addIcons failed`, e);
+        }
+        try {
+            Promise.resolve(this.loadData("langMapping")).then((data) => {
+                if (this.disposed) {
+                    return;
+                }
+                var rules = Array.isArray(data) ? data : (data && Array.isArray(data.rules) ? data.rules : []);
+                this._mapping = core.normalizeMapping(rules);
+            }, (e) => {
+                console.error(`${this.name}: loadData(langMapping) failed`, e);
+            });
+        } catch (e) {
+            console.error(`${this.name}: loadData failed`, e);
         }
         try {
             this.addCommand({
@@ -4811,6 +5377,30 @@ class CodeBlockLangNormalizer extends Plugin {
         // Templates with ${…} are formatted by the caller; plain lookups
         // (t("key")) must return the raw string.
         return params ? core.formatMessage(text, params) : text;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* custom language mapping persistence                                 */
+    /* ------------------------------------------------------------------ */
+
+    // Persist the mapping rules; calls are serialized so the last write wins
+    // even when several saves are triggered quickly.
+    _saveMapping(rules) {
+        var normalized = core.normalizeMapping(rules);
+        this._mapping = normalized;
+        var self = this;
+        this._mappingSaveChain = this._mappingSaveChain.then(function () {
+            if (self.disposed) {
+                return;
+            }
+            return self.saveData("langMapping", normalized);
+        }, function () {
+            if (self.disposed) {
+                return;
+            }
+            return self.saveData("langMapping", normalized);
+        });
+        return this._mappingSaveChain;
     }
 
     /* ------------------------------------------------------------------ */
@@ -4929,6 +5519,10 @@ class CodeBlockLangNormalizer extends Plugin {
                 targets: targets,
                 listLanguages: listLanguages,
                 hljs: hljsLib,
+                mapping: this._mapping,
+                saveMapping: function (rules) {
+                    return self._saveMapping(rules);
+                },
                 readonly: readonly,
                 onClosed: function () {
                     self._dialogCtrl = null;
